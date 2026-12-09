@@ -8,25 +8,11 @@
  *     switches with light / dark theme.
  *   - The composite field is ONE card: outer border + radius on .mpf-panes,
  *     the inner textarea is borderless content so the two panes read as one.
- *   - Inputs manually re-implement the essential subset of Payload's
- *     `formInput` mixin (src: @payloadcms/ui/dist/scss/vars.scss:131) —
- *     padding, placeholder color, readOnly — rather than coupling to
- *     `.field-type.textarea textarea`, which is a Payload admin internal
- *     selector that may change across minor versions.
- *   - Every rule below has a functional reason. No hover, no transitions,
- *     no shadows, no decorative animation.
  */
 
 /* ---------- Composite card ---------- */
 
 .mpf-panes {
-  /*
-   * Shared pane height. Single source of truth — both .mpf-textarea and
-   * .mpf-preview reference this, so the two panes stay aligned when tuned.
-   * Derivation: 20px line-height × ~25 rows = 500px. Blog posts on this site
-   * run roughly 100-500 lines; 25 visible rows is a reasonable editing
-   * surface without dominating the form. Inner scroll handles overflow.
-   */
   --mpf-pane-height: 500px;
 
   display: grid;
@@ -34,22 +20,13 @@
   border: 1px solid var(--theme-border-color);
   border-radius: var(--style-radius-s);
   background: var(--theme-input-bg);
-  overflow: hidden; /* clip child panes to the outer rounded corners */
+  overflow: hidden;
 }
 
-/*
- * Functional focus indicator. Mirrors formInput's :focus border darkening
- * (var(--theme-elevation-400)). Without this, the user can't tell which
- * composite field has focus — the inner textarea has no border of its own.
- */
 .mpf-panes:focus-within {
   border-color: var(--theme-elevation-400);
 }
 
-/*
- * Error state. Matches Payload's convention of red-border on invalid input
- * (lightInputError mixin → border: 1px solid var(--theme-error-500)).
- */
 .mpf-panes--error {
   border-color: var(--theme-error-500);
 }
@@ -66,12 +43,6 @@
   border-left: 1px solid var(--theme-border-color);
 }
 
-/*
- * Pane header ("编辑" / "预览"). Elevation-100 background + elevation-400
- * text gives a subdued label that does not compete with content below.
- * Uppercase + letter-spacing matches the low-key label style Payload uses
- * for nav section titles inside the admin sidebar.
- */
 .mpf-pane-header {
   padding: 8px 15px;
   background: var(--theme-elevation-100);
@@ -81,21 +52,11 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
   border-bottom: 1px solid var(--theme-border-color);
-  flex-shrink: 0; /* keep header intact when pane content scrolls */
+  flex-shrink: 0;
 }
 
 /* ---------- Textarea (left pane) ---------- */
-/*
- * Subset of formInput (see header note). Deliberately omits border /
- * border-radius / box-shadow — the outer card owns those. Deliberately
- * overrides:
- *   - resize: none — fixed-height scroll region is required so left and
- *     right panes stay aligned.
- *   - font-family: monospace — Markdown source is easier to read and edit
- *     in a fixed-width face (alignment of tables, indentation of lists).
- * font-size is NOT set — inherits admin default so the textarea tracks any
- * future admin-wide type-scale change.
- */
+
 .mpf-editor-surface {
   position: relative;
   flex: 1;
@@ -124,14 +85,9 @@
   background: transparent;
   color: var(--theme-elevation-800);
   resize: none;
-  outline: 0; /* focus indicator lives on .mpf-panes:focus-within */
-  /* font-size inherits the admin type scale. */
+  outline: 0;
 }
 
-/*
- * Invisible layout twin for the textarea. Its line-start markers expose the
- * real wrapped source positions without changing the editing experience.
- */
 .mpf-source-map {
   position: absolute;
   inset: 0 auto auto 0;
@@ -163,18 +119,11 @@
   flex: 1;
   min-width: 0;
   min-height: var(--mpf-pane-height);
-  /*
-   * max-height cap: without this, a very long Markdown document stretches
-   * the preview div to thousands of pixels tall, turning the whole admin
-   * form into an unusable scroll mess. 80vh keeps the editing experience
-   * bounded while still giving plenty of preview space on any reasonable
-   * viewport. Scroll handles content beyond.
-   */
   max-height: 80vh;
   overflow: auto;
   padding: 8px 15px;
   color: var(--theme-text);
-  line-height: 1.6; /* preview is a read surface; slightly taller leading aids scanning */
+  line-height: 1.6;
 }
 
 .mpf-preview-empty {
@@ -183,11 +132,6 @@
 }
 
 /* ---------- Prose inside preview ---------- */
-/*
- * Minimal typography — enough to render Markdown legibly without pulling in
- * @tailwindcss/typography or duplicating front-end prose styles. Only rules
- * that make a real difference for readability inside the admin panel.
- */
 
 .mpf-preview h1,
 .mpf-preview h2,
@@ -277,15 +221,12 @@
 }
 
 .mpf-preview a {
-  /* Match admin's global <a> rule (app.scss:166 `color: currentColor`).
-     Payload has no dedicated link-color token — anchors inherit text color
-     and rely on underline + :active opacity for interaction feedback. */
   color: currentColor;
   text-decoration: underline;
 }
 
 .mpf-preview a:active {
-  opacity: 0.7; /* mirrors admin global a:active feedback */
+  opacity: 0.7;
 }
 
 .mpf-preview img {
@@ -331,11 +272,158 @@
   margin: 1em 0;
 }
 
+/* ---------- Interactive HTML sandbox inside admin preview ---------- */
+
+.mpf-preview .interactive-html {
+  margin: 0.9em 0;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 8px;
+  background: var(--theme-elevation-0);
+}
+
+.mpf-preview .interactive-html__chrome {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 36px;
+  padding-inline: 0.75rem;
+  border-bottom: 1px solid var(--theme-border-color);
+  background: var(--theme-elevation-100);
+  color: var(--theme-elevation-600);
+  font: 0.7rem var(--font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.mpf-preview .interactive-html__light {
+  width: 0.42rem;
+  height: 0.42rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--theme-elevation-400);
+}
+
+.mpf-preview .interactive-html[data-state="ready"] .interactive-html__light {
+  background: #10b981;
+}
+
+.mpf-preview .interactive-html[data-state="loading"] .interactive-html__light {
+  background: #f59e0b;
+}
+
+.mpf-preview .interactive-html[data-state="error"] .interactive-html__light {
+  background: var(--theme-error-500);
+}
+
+.mpf-preview .interactive-html__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-inline-start: auto;
+}
+
+.mpf-preview .interactive-html__control {
+  display: inline-flex;
+  min-height: 30px;
+  min-width: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding-inline: 0.45rem;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 4px;
+  background: var(--theme-elevation-0);
+  color: var(--theme-text);
+  font-size: 0.74rem;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.mpf-preview .interactive-html__header {
+  padding: 0.75rem 0.9rem 0.5rem;
+}
+
+.mpf-preview .interactive-html__caption {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--theme-elevation-800);
+}
+
+.mpf-preview .interactive-html__summary {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+  color: var(--theme-elevation-600);
+}
+
+.mpf-preview .interactive-html__starter,
+.mpf-preview .interactive-html__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0 0.9rem 0.85rem;
+  font-size: 0.82rem;
+  color: var(--theme-elevation-600);
+}
+
+.mpf-preview .interactive-html__start {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  padding: 0 0.9rem;
+  border: 1px solid var(--theme-elevation-800);
+  border-radius: 6px;
+  background: var(--theme-elevation-800);
+  color: var(--theme-elevation-0);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mpf-preview .interactive-html__hint {
+  font-size: 0.76rem;
+  color: var(--theme-elevation-500);
+}
+
+.mpf-preview .interactive-html__frame-shell {
+  border-top: 1px solid var(--theme-border-color);
+  background: var(--theme-elevation-50);
+  padding: 0.5rem;
+}
+
+.mpf-preview .interactive-html__frame {
+  display: block;
+  width: 100%;
+  height: 440px;
+  min-height: 262px;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  background: var(--theme-elevation-0);
+  color-scheme: light dark;
+}
+
+.mpf-preview .interactive-html__frame--sized {
+  height: calc(var(--interactive-reported-height) + 2px);
+}
+
+.mpf-preview .interactive-html--expanded {
+  border-color: var(--theme-elevation-800);
+}
+
+.mpf-preview .interactive-html--expanded .interactive-html__frame {
+  height: min(76vh, 780px);
+}
+
+.mpf-preview .interactive-html--expanded .interactive-html__frame--sized {
+  height: max(calc(var(--interactive-reported-height) + 2px), min(72vh, 680px));
+}
+
 /* ---------- Responsive fallback ---------- */
-/*
- * Admin is rarely used on mobile; when it is, stacked panes keep both
- * editor and preview usable. Not the primary target — purely a safety net.
- */
+
 @media (max-width: 768px) {
   .mpf-panes {
     grid-template-columns: 1fr;
@@ -346,9 +434,17 @@
   }
 }
 
-/* ---------- Interactive HTML insert panel ---------- */
+/* ---------- Interactive HTML insert & management panel ---------- */
+
 .mpf-interactive {
   margin-top: 0.75rem;
+}
+
+.mpf-interactive__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
 }
 
 .mpf-interactive__toggle {
@@ -365,19 +461,168 @@
   background: var(--theme-elevation-100);
 }
 
+.mpf-interactive__counter {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--theme-elevation-500);
+}
+
+.mpf-interactive__badge-error {
+  padding: 2px 8px;
+  border: 1px solid var(--theme-error-500);
+  border-radius: 999px;
+  color: var(--theme-error-500);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.mpf-interactive__diagnostics {
+  margin: 0.5rem 0 0;
+  padding: 0.55rem 0.85rem 0.55rem 1.8rem;
+  border: 1px solid var(--theme-error-500);
+  border-radius: 6px;
+  background: var(--theme-elevation-50);
+  color: var(--theme-error-500);
+  font-size: 0.8rem;
+}
+
 .mpf-interactive__panel {
   margin-top: 0.5rem;
-  padding: 0.75rem;
+  padding: 0.85rem;
   border: 1px solid var(--theme-border-color);
   border-radius: 6px;
   display: grid;
+  gap: 0.65rem;
+}
+
+.mpf-interactive__existing {
+  padding: 0.65rem;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  background: var(--theme-elevation-50);
+  display: grid;
   gap: 0.5rem;
+}
+
+.mpf-interactive__existing-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.mpf-interactive__mode-switch {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.mpf-interactive__mode-switch button,
+.mpf-interactive__marker-actions button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 4px;
+  background: var(--theme-elevation-0);
+  color: var(--theme-text);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.mpf-interactive__mode-switch button[aria-pressed="true"] {
+  border-color: var(--theme-elevation-800);
+  background: var(--theme-elevation-800);
+  color: var(--theme-elevation-0);
+}
+
+.mpf-interactive__marker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.mpf-interactive__marker-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 4px;
+  background: var(--theme-elevation-0);
+  font-size: 0.8rem;
+}
+
+.mpf-interactive__marker-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.mpf-interactive__sha {
+  color: var(--theme-elevation-500);
+  font-size: 0.74rem;
+}
+
+.mpf-interactive__marker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
 }
 
 .mpf-interactive__hint {
   margin: 0;
   font-size: 0.8rem;
   color: var(--theme-elevation-600);
+}
+
+.mpf-interactive__dropzone {
+  padding: 0.65rem;
+  border: 1px dashed var(--theme-border-color);
+  border-radius: 6px;
+  background: var(--theme-elevation-50);
+}
+
+.mpf-interactive__dropzone--active {
+  border-color: var(--theme-elevation-800);
+  background: var(--theme-elevation-100);
+}
+
+.mpf-interactive__preflight {
+  padding: 0.55rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+
+.mpf-interactive__preflight p {
+  margin: 0;
+}
+
+.mpf-interactive__preflight p + p {
+  margin-top: 0.25rem;
+}
+
+.mpf-interactive__preflight ul,
+.mpf-interactive__message ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.mpf-interactive__preflight--ok {
+  border: 1px solid var(--theme-border-color);
+  background: var(--theme-elevation-50);
+}
+
+.mpf-interactive__preflight--error {
+  border: 1px solid var(--theme-error-500);
+  color: var(--theme-error-500);
 }
 
 .mpf-interactive__field {
@@ -387,6 +632,7 @@
 }
 
 .mpf-interactive__field input[type="text"],
+.mpf-interactive__field select,
 .mpf-interactive__field textarea {
   width: 100%;
   padding: 6px 8px;
@@ -401,6 +647,8 @@
   padding: 0 14px;
   border-radius: 6px;
   border: 1px solid var(--theme-border-color);
+  background: var(--theme-elevation-100);
+  color: var(--theme-text);
   cursor: pointer;
 }
 
@@ -414,11 +662,10 @@
   font-size: 0.82rem;
 }
 
-.mpf-interactive__message--error {
-  color: var(--theme-error-500);
+.mpf-interactive__message p {
+  margin: 0;
 }
 
-/* 预览里的互动块与前台共用样式，但后台卡片更紧凑。 */
-.mpf-preview .interactive-html {
-  margin: 0.75em 0;
+.mpf-interactive__message--error {
+  color: var(--theme-error-500);
 }

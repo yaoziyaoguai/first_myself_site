@@ -6,37 +6,66 @@
     <title>运行恢复与交付证据时间线</title>
     <style>
       :root {
-        color-scheme: light;
-        --paper: #f9f7f1;
-        --ink: #191915;
-        --muted: #656158;
-        --line: #cec8bc;
-        --blue: #1f4f9f;
-        --good: #24634d;
-        --bad: #a62c35;
-        --wait: #815409;
-        font-family: "Avenir Next", "PingFang SC", sans-serif;
+        color-scheme: light dark;
+        --paper: #ffffff;
+        --surface: #f4f6fb;
+        --ink: #1e2433;
+        --muted: #647087;
+        --line: #e2e7f1;
+        --blue: #1d4ed8;
+        --good: #059669;
+        --bad: #dc2626;
+        --wait: #d97706;
+        font-family: "PingFang SC", "HarmonyOS Sans SC", system-ui, -apple-system, sans-serif;
         color: var(--ink);
         background: var(--paper);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --paper: #131620;
+          --surface: #181c28;
+          --ink: #e5e9f2;
+          --muted: #8f9bb3;
+          --line: rgba(255, 255, 255, 0.11);
+          --blue: #60a5fa;
+          --good: #10b981;
+          --bad: #f87171;
+          --wait: #f59e0b;
+        }
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --paper: #131620;
+        --surface: #181c28;
+        --ink: #e5e9f2;
+        --muted: #8f9bb3;
+        --line: rgba(255, 255, 255, 0.11);
+        --blue: #60a5fa;
+        --good: #10b981;
+        --bad: #f87171;
+        --wait: #f59e0b;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
       }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        padding: 24px;
+        padding: 22px 24px;
         max-width: 1060px;
         margin-inline: auto;
       }
       h1 {
-        font-family: "Iowan Old Style", "Songti SC", serif;
-        font-size: 28px;
-        line-height: 1.35;
-        margin: 0 0 10px;
+        font-size: 24px;
+        line-height: 1.32;
+        letter-spacing: -0.025em;
+        margin: 0 0 8px;
         font-weight: 600;
       }
       p {
-        line-height: 1.75;
+        line-height: 1.72;
         margin: 0;
       }
       header > p,
@@ -53,8 +82,8 @@
       select {
         min-height: 44px;
         border: 1px solid var(--line);
-        border-radius: 6px;
-        background: transparent;
+        border-radius: 8px;
+        background: var(--surface);
         color: var(--ink);
         padding: 8px 12px;
       }
@@ -71,7 +100,7 @@
       }
       button[aria-pressed="true"] {
         background: var(--blue);
-        color: white;
+        color: #ffffff;
         border-color: var(--blue);
       }
       :focus-visible {
@@ -83,7 +112,7 @@
         align-items: center;
         flex-wrap: wrap;
         gap: 12px;
-        margin: 20px 0;
+        margin: 18px 0;
       }
       .settings label {
         display: flex;
@@ -92,26 +121,30 @@
         font-size: 14px;
       }
       .clock {
+        font-family: "SFMono-Regular", ui-monospace, Consolas, monospace;
         font-variant-numeric: tabular-nums;
         font-weight: 600;
         color: var(--blue);
       }
       .timeline {
         border-block: 1px solid var(--line);
-        padding: 18px 0;
+        padding: 16px 0;
       }
       .lane {
         display: grid;
         grid-template-columns: 5em minmax(0, 1fr) 7em;
         align-items: center;
         gap: 12px;
-        min-height: 66px;
+        min-height: 60px;
         font-size: 14px;
       }
       .lane svg {
         width: 100%;
         height: 36px;
         overflow: visible;
+      }
+      .lane .track-line {
+        stroke: var(--line);
       }
       .lane output {
         font-weight: 600;
@@ -131,7 +164,8 @@
         grid-template-columns: auto 1fr auto;
         align-items: center;
         gap: 12px;
-        margin-top: 14px;
+        margin-top: 12px;
+        font-family: "SFMono-Regular", ui-monospace, Consolas, monospace;
         font-size: 12px;
         color: var(--muted);
       }
@@ -145,30 +179,31 @@
         display: flex;
         gap: 8px;
         flex-wrap: wrap;
-        margin: 12px 0 20px;
+        margin: 12px 0 18px;
       }
       .conclusion {
-        padding: 18px 0;
+        padding: 16px 0;
         border-bottom: 1px solid var(--line);
       }
       .conclusion h2 {
-        font-size: 19px;
+        font-size: 18px;
         line-height: 1.5;
-        margin: 0 0 8px;
+        margin: 0 0 6px;
       }
       .conclusion[data-delivered="true"] h2 {
         color: var(--good);
       }
       .events {
         font-size: 13px;
-        margin: 16px 0;
+        margin: 14px 0;
         padding-left: 22px;
-        line-height: 1.9;
+        line-height: 1.85;
       }
       .events li[data-future="true"] {
         color: var(--muted);
       }
       .events time {
+        font-family: "SFMono-Regular", ui-monospace, Consolas, monospace;
         font-variant-numeric: tabular-nums;
         margin-right: 10px;
       }
@@ -179,18 +214,19 @@
         font-size: 12px;
         color: var(--muted);
         margin-top: 8px;
+        cursor: pointer;
       }
       @media (max-width: 480px) {
         body {
-          padding: 18px;
+          padding: 16px;
         }
         h1 {
-          font-size: 24px;
+          font-size: 21px;
         }
         .settings {
           align-items: stretch;
           gap: 8px;
-          margin: 14px 0;
+          margin: 12px 0;
         }
         .settings label {
           width: 100%;
@@ -221,7 +257,7 @@
           padding-inline: 8px;
         }
         .conclusion h2 {
-          font-size: 18px;
+          font-size: 17px;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -276,11 +312,11 @@
           aria-label="任务运行进展"
         >
           <line
+            class="track-line"
             x1="6"
             y1="18"
             x2="194"
             y2="18"
-            stroke="#cec8bc"
             stroke-width="2"
           />
           <line
@@ -314,11 +350,11 @@
           aria-label="数据产出进展"
         >
           <line
+            class="track-line"
             x1="6"
             y1="18"
             x2="194"
             y2="18"
-            stroke="#cec8bc"
             stroke-width="2"
           />
           <line
@@ -352,11 +388,11 @@
           aria-label="消费者进展"
         >
           <line
+            class="track-line"
             x1="6"
             y1="18"
             x2="194"
             y2="18"
-            stroke="#cec8bc"
             stroke-width="2"
           />
           <line
@@ -425,6 +461,14 @@
       const minute = document.getElementById("minute"),
         scenario = document.getElementById("scenario");
       let timer = null;
+      function reportHeight() {
+        if (window.parent && window.parent !== window) {
+          const height = Math.ceil(document.body.getBoundingClientRect().height);
+          if (height > 0) {
+            window.parent.postMessage({ type: "interactive-resize", height }, "*");
+          }
+        }
+      }
       function time(t) {
         return t === 60 ? "10:00" : "09:" + String(t).padStart(2, "0");
       }
@@ -515,6 +559,7 @@
           return li;
         });
         document.getElementById("events").replaceChildren(...nodes);
+        reportHeight();
       }
       function next() {
         const event = scenarios[scenario.value].find(
@@ -525,6 +570,17 @@
           render();
         } else pause();
       }
+      window.addEventListener("message", (event) => {
+        if (event.source !== window.parent) return;
+        const data = event.data;
+        if (
+          data &&
+          data.type === "host-theme" &&
+          (data.theme === "dark" || data.theme === "light")
+        ) {
+          document.documentElement.dataset.theme = data.theme;
+        }
+      });
       minute.addEventListener("input", () => {
         pause();
         render();
@@ -562,10 +618,19 @@
             pause();
         }, 1100);
       });
+      document.querySelectorAll("details").forEach((el) =>
+        el.addEventListener("toggle", reportHeight),
+      );
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) pause();
       });
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(reportHeight).observe(document.body);
+      }
       render();
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "interactive-ready" }, "*");
+      }
     </script>
   </body>
 </html>

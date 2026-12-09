@@ -33,7 +33,13 @@ export function Navbar({ admin = false }: { admin?: boolean }) {
   }
 
   useEffect(() => {
-    const onScroll = () => header.current?.setAttribute("data-scrolled", String(window.scrollY > 24));
+    let previousScrolled: boolean | null = null;
+    const onScroll = () => {
+      const next = window.scrollY > 24;
+      if (next === previousScrolled) return;
+      previousScrolled = next;
+      header.current?.setAttribute("data-scrolled", String(next));
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);

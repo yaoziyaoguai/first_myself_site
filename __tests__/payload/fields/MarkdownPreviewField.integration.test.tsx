@@ -128,6 +128,35 @@ describe("MarkdownPreviewField rendered anchor integration", () => {
     expect(textarea.scrollTop).toBeLessThan(240);
   });
 
+  it("exposes exact data-source-offset on rendered interactive-html blocks for bidirectional scroll sync", () => {
+    const marker = canonicalFence({
+      version: 1,
+      id: "scroll-anchor-demo",
+      sha256: "d".repeat(64),
+      caption: "锚点同步验证",
+    });
+    const content = `导语段落\n\n${marker}\n\n## 后续小节`;
+    const expectedOffset = content.indexOf("```interactive-html");
+
+    mockUseDocumentInfo.mockReturnValue({ id: 1 });
+    mockUseField.mockReturnValue({
+      value: content,
+      setValue: vi.fn(),
+      showError: false,
+      errorMessage: undefined,
+      disabled: false,
+    });
+
+    const props = {
+      field: { name: "contentMarkdown", type: "textarea" },
+      path: "contentMarkdown",
+    } as unknown as ComponentProps<typeof MarkdownPreviewField>;
+    const { container } = render(<MarkdownPreviewField {...props} />);
+    const embed = container.querySelector(".mpf-preview .interactive-html");
+    expect(embed).not.toBeNull();
+    expect(embed).toHaveAttribute("data-source-offset", String(expectedOffset));
+  });
+
   it("keeps a running interactive wrapper mounted when prose is inserted before it", async () => {
     const sha = "a".repeat(64);
     const marker = canonicalFence({

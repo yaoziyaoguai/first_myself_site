@@ -6,37 +6,70 @@
     <title>按业务日期展开依赖</title>
     <style>
       :root {
-        color-scheme: light;
-        --paper: #f9f7f1;
-        --ink: #191915;
-        --muted: #656158;
-        --line: #cec8bc;
-        --blue: #1f4f9f;
-        --good: #24634d;
-        --bad: #a62c35;
-        font-family: "Avenir Next", "PingFang SC", sans-serif;
+        color-scheme: light dark;
+        --paper: #ffffff;
+        --surface: #f4f6fb;
+        --ink: #1e2433;
+        --muted: #647087;
+        --line: #e2e7f1;
+        --blue: #1d4ed8;
+        --good: #059669;
+        --good-tint: rgba(5, 150, 105, 0.08);
+        --bad: #dc2626;
+        --bad-tint: rgba(220, 38, 38, 0.08);
+        font-family: "PingFang SC", "HarmonyOS Sans SC", system-ui, -apple-system, sans-serif;
         color: var(--ink);
         background: var(--paper);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --paper: #131620;
+          --surface: #181c28;
+          --ink: #e5e9f2;
+          --muted: #8f9bb3;
+          --line: rgba(255, 255, 255, 0.11);
+          --blue: #60a5fa;
+          --good: #10b981;
+          --good-tint: rgba(16, 185, 129, 0.14);
+          --bad: #f87171;
+          --bad-tint: rgba(248, 113, 113, 0.14);
+        }
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --paper: #131620;
+        --surface: #181c28;
+        --ink: #e5e9f2;
+        --muted: #8f9bb3;
+        --line: rgba(255, 255, 255, 0.11);
+        --blue: #60a5fa;
+        --good: #10b981;
+        --good-tint: rgba(16, 185, 129, 0.14);
+        --bad: #f87171;
+        --bad-tint: rgba(248, 113, 113, 0.14);
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
       }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        padding: 24px;
+        padding: 22px 24px;
         max-width: 1060px;
         margin-inline: auto;
       }
       h1 {
-        font-family: "Iowan Old Style", "Songti SC", serif;
-        font-size: 28px;
-        line-height: 1.35;
-        margin: 0 0 10px;
+        font-size: 24px;
+        line-height: 1.32;
+        letter-spacing: -0.025em;
+        margin: 0 0 8px;
         font-weight: 600;
       }
       p {
         margin: 0;
-        line-height: 1.75;
+        line-height: 1.72;
       }
       header > p,
       footer {
@@ -50,8 +83,8 @@
       button {
         min-height: 44px;
         border: 1px solid var(--line);
-        border-radius: 6px;
-        background: transparent;
+        border-radius: 8px;
+        background: var(--surface);
         color: var(--ink);
         padding: 8px 12px;
         cursor: pointer;
@@ -62,7 +95,7 @@
       }
       button[aria-pressed="true"] {
         background: var(--blue);
-        color: white;
+        color: #ffffff;
         border-color: var(--blue);
       }
       :focus-visible {
@@ -74,7 +107,7 @@
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
-        margin: 18px 0;
+        margin: 16px 0;
       }
       .seed {
         font-size: 14px;
@@ -89,10 +122,10 @@
         height: 18px;
       }
       .graph {
-        height: 230px;
+        height: 224px;
         position: relative;
         border-block: 1px solid var(--line);
-        margin-top: 12px;
+        margin-top: 10px;
       }
       .graph svg {
         position: absolute;
@@ -117,20 +150,21 @@
       }
       .node {
         position: absolute;
-        top: 28%;
+        top: 26%;
         width: 24%;
         min-height: 94px;
         padding: 14px;
         border: 1px solid var(--line);
-        border-radius: 8px;
-        background: var(--paper);
+        border-radius: 10px;
+        background: var(--surface);
         display: flex;
         flex-direction: column;
         justify-content: center;
         gap: 6px;
       }
       .node strong {
-        font-size: 18px;
+        font-family: "SFMono-Regular", ui-monospace, Consolas, monospace;
+        font-size: 17px;
       }
       .node span {
         font-size: 13px;
@@ -148,14 +182,14 @@
       }
       .node[data-state="done"] {
         border-color: var(--good);
-        background: #eef5f0;
+        background: var(--good-tint);
       }
       .node[data-state="done"] span {
         color: var(--good);
       }
       .node[data-state="blocked"] {
         border-color: var(--bad);
-        background: #f9eded;
+        background: var(--bad-tint);
       }
       .node[data-state="blocked"] span {
         color: var(--bad);
@@ -176,12 +210,12 @@
       }
       .conclusion {
         border-bottom: 1px solid var(--line);
-        padding-bottom: 18px;
+        padding-bottom: 16px;
       }
       .conclusion h2 {
-        font-size: 19px;
+        font-size: 18px;
         line-height: 1.5;
-        margin: 0 0 8px;
+        margin: 0 0 6px;
       }
       .conclusion[data-blocked="true"] h2 {
         color: var(--bad);
@@ -191,24 +225,24 @@
       }
       @media (max-width: 480px) {
         body {
-          padding: 18px;
+          padding: 16px;
         }
         h1 {
-          font-size: 24px;
+          font-size: 21px;
         }
         .modes button {
           flex: 1;
         }
         .graph {
-          height: 200px;
+          height: 198px;
         }
         .node {
-          top: 20%;
-          min-height: 118px;
+          top: 19%;
+          min-height: 116px;
           padding: 10px 6px;
         }
         .node strong {
-          font-size: 15px;
+          font-size: 14px;
         }
         .node span {
           font-size: 12px;
@@ -217,7 +251,7 @@
           flex: 1;
         }
         .conclusion h2 {
-          font-size: 18px;
+          font-size: 17px;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -295,7 +329,7 @@
       箭头表示上游产出供下游使用，不仅是表名引用。
     </p>
     <details>
-      <summary>查看判断依据</summary>
+      <summary style="cursor:pointer;font-size:12px;color:var(--muted);margin-top:8px;">查看判断依据</summary>
       <p id="reason"></p>
     </details>
     <footer>
@@ -307,6 +341,14 @@
         step = 0;
       const seed = document.getElementById("seed"),
         graph = document.getElementById("graph");
+      function reportHeight() {
+        if (window.parent && window.parent !== window) {
+          const height = Math.ceil(document.body.getBoundingClientRect().height);
+          if (height > 0) {
+            window.parent.postMessage({ type: "interactive-resize", height }, "*");
+          }
+        }
+      }
       function node(id, title, status, state) {
         const element = document.getElementById(id);
         element.querySelector("strong").textContent = title;
@@ -409,7 +451,19 @@
         document.getElementById("reason").textContent = reason;
         document.getElementById("conclusion").dataset.blocked = String(blocked);
         document.getElementById("step").disabled = dated && ready && step >= 2;
+        reportHeight();
       }
+      window.addEventListener("message", (event) => {
+        if (event.source !== window.parent) return;
+        const data = event.data;
+        if (
+          data &&
+          data.type === "host-theme" &&
+          (data.theme === "dark" || data.theme === "light")
+        ) {
+          document.documentElement.dataset.theme = data.theme;
+        }
+      });
       document.querySelectorAll("button[data-mode]").forEach((button) =>
         button.addEventListener("click", () => {
           mode = button.dataset.mode;
@@ -429,7 +483,16 @@
         step = Math.min(step + 1, 2);
         render();
       });
+      document.querySelectorAll("details").forEach((el) =>
+        el.addEventListener("toggle", reportHeight),
+      );
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(reportHeight).observe(document.body);
+      }
       render();
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "interactive-ready" }, "*");
+      }
     </script>
   </body>
 </html>

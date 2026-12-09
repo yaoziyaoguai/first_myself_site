@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   findPost: vi.fn(),
   findPosts: vi.fn(),
   findIndex: vi.fn(),
+  findSettings: vi.fn(),
+  findProjects: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
@@ -43,8 +45,8 @@ vi.mock("@/lib/visitorContentCache", () => ({
   findBlogPostBySlugForViewer: mocks.findPost,
   findBlogPostsForViewer: mocks.findPosts,
   findArticleIndexForViewer: mocks.findIndex,
-  findSiteSettingsForViewer: async () => ({ bioShort: "后台作者介绍" }),
-  findProjectsForViewer: async () => ({ docs: [] }),
+  findSiteSettingsForViewer: mocks.findSettings,
+  findProjectsForViewer: mocks.findProjects,
 }));
 vi.mock("@/lib/blog-agent/config", () => ({ canShowBlogAgent: () => true }));
 vi.mock("@payloadcms/richtext-lexical/react", () => ({
@@ -112,6 +114,8 @@ describe("blog article page delivery", () => {
     for (const values of mocks.cacheMaps) values.clear();
     mocks.currentUser.mockResolvedValue(null);
     mocks.findPost.mockResolvedValue(basePost);
+    mocks.findSettings.mockResolvedValue({ bioShort: "后台作者介绍" });
+    mocks.findProjects.mockResolvedValue({ docs: [] });
     mocks.findIndex.mockResolvedValue({
       docs: [
         basePost,
@@ -145,6 +149,31 @@ describe("blog article page delivery", () => {
     expect(screen.getByTestId("comments")).toBeInTheDocument();
     expect(document.querySelector('script[type="application/ld+json"]')?.textContent)
       .toContain('"@type":"BlogPosting"');
+  });
+
+  it("launches findArticleIndexForViewer concurrently with settings and projects for non-series articles", async () => {
+    let resolveSettings!: (value: { bioShort: string }) => void;
+    let resolveProjects!: (value: { docs: never[] }) => void;
+
+    mocks.findSettings.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveSettings = resolve; }),
+    );
+    mocks.findProjects.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveProjects = resolve; }),
+    );
+
+    const pagePromise = BlogPostPage(props);
+    // 等待 getArticlePageData resolve 后进入首轮 Promise.all
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // 在 settings 与 projects 尚未 resolve 前，findArticleIndexForViewer 必须已并发启动
+    expect(mocks.findSettings).toHaveBeenCalledTimes(1);
+    expect(mocks.findProjects).toHaveBeenCalledTimes(1);
+    expect(mocks.findIndex).toHaveBeenCalledTimes(1);
+
+    resolveSettings({ bioShort: "并发作者介绍" });
+    resolveProjects({ docs: [] });
+    await pagePromise;
   });
 
   it("keeps not-found metadata and page behavior on one shared null read", async () => {

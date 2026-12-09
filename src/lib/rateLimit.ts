@@ -1,6 +1,7 @@
 /**
- * Rate limiting utilities using in-memory storage
- * For small projects. For large scale, consider Redis-based solution.
+ * Rate limiting utilities using bounded in-memory LRU storage
+ * For single-node deployments. Prevents unbounded Map growth under random-IP scans
+ * while guaranteeing O(1) amortized eviction at capacity.
  */
 
 interface RateLimitEntry {
@@ -8,6 +9,7 @@ interface RateLimitEntry {
   resetTime: number;
 }
 
+export const MAX_RATE_LIMIT_ENTRIES = 10_000;
 const rateLimitStore = new Map<string, RateLimitEntry>();
 let nextCleanupTime = 0;
 const CLEANUP_INTERVAL_MS = 60 * 1000;
@@ -19,6 +21,20 @@ function cleanupExpiredEntries(now: number): void {
     if (now > entry.resetTime) rateLimitStore.delete(key);
   }
   nextCleanupTime = now + CLEANUP_INTERVAL_MS;
+}
+
+function storeEntry(key: string, entry: RateLimitEntry, now: number): void {
+  if (rateLimitStore.has(key)) {
+    rateLimitStore.delete(key);
+  } else if (rateLimitStore.size >= MAX_RATE_LIMIT_ENTRIES) {
+    cleanupExpiredEntries(now);
+    while (rateLimitStore.size >= MAX_RATE_LIMIT_ENTRIES) {
+      const oldestKey = rateLimitStore.keys().next().value;
+      if (oldestKey === undefined) break;
+      rateLimitStore.delete(oldestKey);
+    }
+  }
+  rateLimitStore.set(key, entry);
 }
 
 /**
@@ -33,27 +49,23 @@ export function isRateLimited(key: string, limit: number, windowMs: number): boo
   cleanupExpiredEntries(now);
   const entry = rateLimitStore.get(key);
 
-  if (!entry) {
-    // First request from this key
-    rateLimitStore.set(key, {
-      count: 1,
-      resetTime: now + windowMs,
-    });
+  if (!entry || now > entry.resetTime) {
+    storeEntry(
+      key,
+      {
+        count: 1,
+        resetTime: now + windowMs,
+      },
+      now,
+    );
     return false;
   }
 
-  if (now > entry.resetTime) {
-    // Window expired, reset
-    rateLimitStore.set(key, {
-      count: 1,
-      resetTime: now + windowMs,
-    });
-    return false;
-  }
+  rateLimitStore.delete(key);
+  rateLimitStore.set(key, entry);
 
-  // Within window
   if (entry.count >= limit) {
-    return true; // Limit exceeded
+    return true;
   }
 
   entry.count++;
@@ -78,22 +90,20 @@ export function clearRateLimit(key: string): void {
 }
 
 /**
+ * Return current entry count (for unit tests verifying memory bounds)
+ */
+export function getRateLimitStoreSize(): number {
+  return rateLimitStore.size;
+}
+
+/**
  * Common rate limit configurations
  */
 export const RATE_LIMITS = {
-  // API endpoints: 100 requests per 15 minutes
   API: { limit: 100, windowMs: 15 * 60 * 1000 },
-
-  // Login attempts: 5 per minute to prevent brute force
   LOGIN: { limit: 5, windowMs: 60 * 1000 },
-
-  // Password reset: 3 per hour
   PASSWORD_RESET: { limit: 3, windowMs: 60 * 60 * 1000 },
-
-  // Contact form: 5 per day per IP
   CONTACT_FORM: { limit: 5, windowMs: 24 * 60 * 60 * 1000 },
-
-  // Article Agent: bound cache hits and rejected generations before they can flood logs.
   BLOG_AGENT: { limit: 30, windowMs: 10 * 60 * 1000 },
 };
 

@@ -1,5 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { isRateLimited, getRateLimitRemaining, clearRateLimit, RATE_LIMITS, getClientIp } from '@/lib/rateLimit'
+import {
+  isRateLimited,
+  getRateLimitRemaining,
+  clearRateLimit,
+  getRateLimitStoreSize,
+  MAX_RATE_LIMIT_ENTRIES,
+  RATE_LIMITS,
+  getClientIp,
+} from '@/lib/rateLimit'
 
 describe('Rate Limiting', () => {
   const testKey = 'test-key'
@@ -7,7 +15,6 @@ describe('Rate Limiting', () => {
   const windowMs = 1000
 
   beforeEach(() => {
-    // Clear all rate limit entries before each test
     clearRateLimit(testKey)
   })
 
@@ -18,23 +25,23 @@ describe('Rate Limiting', () => {
     })
 
     it('should return false for requests within limit', () => {
-      isRateLimited(testKey, limit, windowMs) // 1st
-      const result = isRateLimited(testKey, limit, windowMs) // 2nd
+      isRateLimited(testKey, limit, windowMs)
+      const result = isRateLimited(testKey, limit, windowMs)
       expect(result).toBe(false)
     })
 
     it('should return false when count equals limit', () => {
-      isRateLimited(testKey, limit, windowMs) // 1st
-      isRateLimited(testKey, limit, windowMs) // 2nd
-      const result = isRateLimited(testKey, limit, windowMs) // 3rd (at limit)
+      isRateLimited(testKey, limit, windowMs)
+      isRateLimited(testKey, limit, windowMs)
+      const result = isRateLimited(testKey, limit, windowMs)
       expect(result).toBe(false)
     })
 
     it('should return true when limit is exceeded', () => {
-      isRateLimited(testKey, limit, windowMs) // 1st
-      isRateLimited(testKey, limit, windowMs) // 2nd
-      isRateLimited(testKey, limit, windowMs) // 3rd
-      const result = isRateLimited(testKey, limit, windowMs) // 4th (over limit)
+      isRateLimited(testKey, limit, windowMs)
+      isRateLimited(testKey, limit, windowMs)
+      isRateLimited(testKey, limit, windowMs)
+      const result = isRateLimited(testKey, limit, windowMs)
       expect(result).toBe(true)
     })
 
@@ -42,7 +49,6 @@ describe('Rate Limiting', () => {
       for (let i = 0; i < limit; i++) {
         isRateLimited(testKey, limit, windowMs)
       }
-      // Now over limit
       expect(isRateLimited(testKey, limit, windowMs)).toBe(true)
       expect(isRateLimited(testKey, limit, windowMs)).toBe(true)
       expect(isRateLimited(testKey, limit, windowMs)).toBe(true)
@@ -53,16 +59,14 @@ describe('Rate Limiting', () => {
       vi.useFakeTimers()
       vi.setSystemTime(now)
 
-      // Fill up the limit
       for (let i = 0; i < limit; i++) {
         isRateLimited(testKey, limit, windowMs)
       }
       expect(isRateLimited(testKey, limit, windowMs)).toBe(true)
 
-      // Move past window expiration
       vi.setSystemTime(now + windowMs + 1)
       const result = isRateLimited(testKey, limit, windowMs)
-      expect(result).toBe(false) // Should reset
+      expect(result).toBe(false)
 
       vi.useRealTimers()
     })
@@ -73,13 +77,11 @@ describe('Rate Limiting', () => {
       clearRateLimit(key1)
       clearRateLimit(key2)
 
-      // Fill limit for key1
       for (let i = 0; i < limit; i++) {
         isRateLimited(key1, limit, windowMs)
       }
       expect(isRateLimited(key1, limit, windowMs)).toBe(true)
 
-      // key2 should not be affected
       expect(isRateLimited(key2, limit, windowMs)).toBe(false)
       expect(isRateLimited(key2, limit, windowMs)).toBe(false)
 
@@ -88,12 +90,10 @@ describe('Rate Limiting', () => {
     })
 
     it('should support zero limit (first request allowed, rest blocked)', () => {
-      // Even with limit=0, first request returns false (creates entry)
-      // Only subsequent requests within window are blocked
       const first = isRateLimited(testKey, 0, windowMs)
-      expect(first).toBe(false) // First request always allowed
+      expect(first).toBe(false)
       const second = isRateLimited(testKey, 0, windowMs)
-      expect(second).toBe(true) // Second request blocked
+      expect(second).toBe(true)
     })
 
     it('should support very large limit', () => {
@@ -102,6 +102,34 @@ describe('Rate Limiting', () => {
       for (let i = 0; i < requests; i++) {
         expect(isRateLimited(testKey, largeLimit, windowMs)).toBe(false)
       }
+    })
+
+    it('caps total store size via O(1) LRU eviction without O(N) full-table scan amplification', () => {
+      const activeKey = 'hot-active-key'
+      isRateLimited(activeKey, 50, 60_000)
+
+      // 先填满至 MAX_RATE_LIMIT_ENTRIES
+      for (let i = 0; i < MAX_RATE_LIMIT_ENTRIES; i++) {
+        if (i % 2_000 === 0) {
+          isRateLimited(activeKey, 50, 60_000)
+        }
+        isRateLimited(`warmup-ip-${i}`, 5, 60_000)
+      }
+      expect(getRateLimitStoreSize()).toBe(MAX_RATE_LIMIT_ENTRIES)
+
+      // 满容后继续洪泛 2,000 个未过期新 Key：O(1) 队头淘汰在任何机器上都应远低于 25ms（若退化为 O(N) 全表扫描需 >120ms）
+      const start = performance.now()
+      for (let i = 0; i < 2_000; i++) {
+        isRateLimited(`overflow-scan-ip-${i}`, 5, 60_000)
+      }
+      const elapsedMs = performance.now() - start
+
+      expect(elapsedMs).toBeLessThan(25)
+      expect(getRateLimitStoreSize()).toBe(MAX_RATE_LIMIT_ENTRIES)
+      // 热点活跃键没有被随机扫描冲掉
+      expect(getRateLimitRemaining(activeKey, 50)).toBeLessThan(50)
+      // 最早插入的冷扫描键已被淘汰
+      expect(getRateLimitRemaining('warmup-ip-0', 5)).toBe(5)
     })
   })
 
@@ -195,7 +223,7 @@ describe('Rate Limiting', () => {
     it('should be idempotent (safe to call multiple times)', () => {
       isRateLimited(testKey, limit, windowMs)
       clearRateLimit(testKey)
-      clearRateLimit(testKey) // Should not throw
+      clearRateLimit(testKey)
       expect(getRateLimitRemaining(testKey, limit)).toBe(limit)
     })
   })

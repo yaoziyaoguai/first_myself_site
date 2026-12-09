@@ -51,6 +51,24 @@
 
 ## 最近 Sessions（从新到旧）
 
+### 2026-12-09 Session-018
+
+**目标**：在不削弱任何 CSP / `sandbox="allow-scripts"` / 数据库不可变引用门禁的前提下，完成全站全局性能与稳健性极致优化、打通 Markdown 插入交互 HTML 全链路闭环，并将独立对抗式审阅检出的 P0 → P1 → P2 问题与 7 类单测盲区 100% 收口验证。
+
+**完成**：
+- **交互 HTML 预检核心、CRLF 坐标系对齐与后台状态机加固**：抽取无 Node 原生依赖的 `profileCore.ts`（结构化拆分 `normalizations` 与 `adaptations`，通过 `/^\uFEFF+/` 与规范化后空字节拦截保证纯 BOM / 多 BOM 前后端 100% 一致，且生产包校验确认 `parse5` / `css-tree` 零泄漏至前台访客组件）；`MarkdownPreviewField` 入口统一按 LF 归一化，`uploadAndInsert` 统一基于 `normalizedMarkdown` 切片，彻底消除 CRLF 正文插入腰斩与「定位源码」偏移漂移；`InteractiveInsertPanel` 引入派生 `effectiveMode` 并在 `resetAll` 中归位 `setMode("insert")` 防止删光 Marker 后死锁或重新插入回弹空标题替换态，引入单调序号 `preflightSeqRef` 消除异步选文件竞态，补齐 `copyFence` 卸载定时器清理并移除 `interactive.ts` 零引用导出 `insertOffsetForCursor`。
+- **后台双栏预览与前台沙箱双主题 + 无棘轮自适应高度协议**：基于既有 `passNode: true` 的 `node.position` 透传 `data-source-offset`（零侵入保持 `ast.ts` 原貌），在 `MarkdownPreviewField/styles.css` 补齐完整沙箱预览与 `mode="preview"` 纵向放大样式；前台 `InteractiveHtmlEmbed` 保持 `sandbox="allow-scripts"`，单向广播 `host-theme`，严格按 `event.source` 接收 `interactive-resize`（`260..1400px`），以 CSS `calc(var(--interactive-reported-height) + 2px)` 补偿上下 1px 边框消除 2px 常驻溢出，并加入 StrictMode 纯净的 `rAF` 合并与 1 秒窗口超 16 次跳变触发 2 秒冷却自动恢复熔断；两份标杆图解校验 `event.source === window.parent` 并改测 `Math.ceil(document.body.getBoundingClientRect().height)` 彻底解决 `<details>` 收起后的高度棘轮锁死。
+- **全站性能、Latin 子集自托管字体、零深拷贝缓存预算与 $O(1)$ 限流淘汰**：将自托管字体升级为官方 Latin 子集可变 WOFF2（`Geist-Latin.woff2` 28,356 B / 27.7 KiB 预加载、`GeistMono-Latin.woff2` 31,288 B / 30.6 KiB 按需加载，带显式 `unicode-range`），较全字符集体积直降 51.5%；移除 `MarkdownArticle` 与 `articlePresentation` 全部 `structuredClone` 全树深拷贝，改为顶层按需浅克隆 + 双重容量预算（文章树 16 篇 / 384 KiB Markdown，Shiki 256 条 / 512 KiB 源码）；非合集文章详情页将 `findArticleIndexForViewer(null)` 放回首轮 `Promise.all` 消除串行 RTT；移除 `rateLimit.ts` 满容（10,000 条）时的 `force = true` 全表扫描旁路，恢复 60 秒节流 + $O(1)$ 队头 LRU 淘汰（2,000 次满容溢出写入实测 `< 15ms`）；补齐 `SpotlightSurfaces` 卸载 `cancelAnimationFrame` 清理并还原 `Navbar.tsx` 无关格式差异。
+- **验证门禁**：ESLint 0 error、CI TypeScript `tsc --noEmit -p tsconfig.ci.json` 零错误、`perf-tools` 20/20 通过、常规 Vitest 109 个测试文件 / 996 项测试全绿（全部审计盲区覆盖）、完全离线 `next build --webpack` 生产构建与包隔离核验全部通过。
+
+**改动**：`src/lib/interactive-html/{profileCore,profile}.ts`、`src/components/{InteractiveHtmlEmbed,MarkdownArticle,AnalyticsTracker,Navbar,SpotlightSurfaces}.tsx`、`src/payload/fields/MarkdownPreviewField/{index,InteractiveInsertPanel,interactive,styles.css}`、`src/lib/{articlePresentation,rateLimit}.ts`、`app/(main)/{layout,blog/[slug]/page}.tsx`、`app/globals.css`、`src/assets/fonts/{Geist-Latin.woff2,GeistMono-Latin.woff2,LICENSE.txt}`、`docs/article-updates/governance-longform-03/interactive/*.html`、`__tests__/**`、`DESIGN.md`、`STATUS.md`、`RECENT_SESSIONS.md`。保留在本地工作树，未推送或部署。
+
+**遗留**：本机未启动 PostgreSQL 实例，28 条 `.postgres.test.ts` 条件跳过（将在 CI 或本地数据库启动后跑真库验证）；线上已有文章的交互 HTML 如需切换新版双主题样式，需按既有发布 Skill 单独上传新 SHA 版本。
+
+**下一步**：由用户在本地审阅 diff 后决定是否提交分支、发起 PR 并走 GitHub Actions CI + 阿里云部署流程。
+
+**对当前状态的影响**：本地工作树完成全局优化、字体自托管与交互 HTML 全链路升级；最旧 Session-013 的有效架构事实已完整保留在 `STATUS.md`，本文件继续维持 5 条记录。
+
 ### 2026-11-22 Session-017
 
 **目标**：按 Field Notes UI/UX 审计修复阅读、发现、缓存、写接口和运维问题，以本地分支交付。
@@ -127,28 +145,8 @@
 
 **对当前状态的影响**：从“本地完成、认证交接”变为“正式生产启用且验收完成”。Session-009 的有效旧文改写/隐私清理事实已由 Session-010 与 STATUS 生产基线覆盖，本文件继续保留最近 5 条。
 
-### 2026-10-22 Session-013
-
-**目标**：按唯一执行包实施 Markdown 文章内嵌可交互 HTML，扩展现有全局发布 Skill，并在不触碰生产的前提下完成真实浏览器、PostgreSQL 和回归验收。
-
-**完成**：
-- 实现严格顶层 marker、HTML/CSS profile、文章绑定不可变 PostgreSQL 存储、管理/view/preview API、默认关闭开关，以及 CMS/Agent 索引/公开发布引用门禁
-- 前后台共享点击启动、sandbox iframe、原位放大/收回、停止重置、错误/重试；后台可上传已审查公开副本并在光标处插入 canonical marker，失败不改正文
-- Agent 只接收可见 caption/summary；HTML、JS、隐藏源文和内嵌数据不进 RAG；全局 `publish-site-article` 支持离线 plan、一次 private draft、严格 resume、资源回读、publish/update-published 门禁
-- 修复后台编辑时 React 移动 iframe wrapper 导致文档重新导航的问题；在有互动块时为根级 Markdown block 加稳定 key 并移除无 key 根分隔 text node，真实浏览器确认 DOM、`contentWindow` 和内部状态均保持
-- ESLint 零警告、CI TypeScript、production build；完整 Vitest 101 文件/948 项通过（真库条件项另跑），PostgreSQL 15 隔离真库 25 项、Skill 39 项通过
-- Chromium/Firefox/WebKit 在 1440/768/390px 各 51 项，390×470/键盘/reduced-motion 12 项，权限/错误/响应头 24 项，后台编辑/上传 10 项全部通过
-
-**改动**：仓库新增 `src/lib/interactive-html/`、三类 API 路由、受控组件、Payload 迁移/后台入口、共享 fixtures 与测试，并更新现有 renderer、Blog/Agent 门禁、配置、README/SECURITY/TESTING_GUIDE 和执行包；全局 Skill 只修改 `/Users/jinkun.wang/.codex/skills/publish-site-article/` 真源，Claude 路径仍为 symlink。未提交、推送、生产上传、迁移或部署。
-
-**遗留**：生产 Nginx/新路径 512 KiB、生产迁移/响应头/权限/内容 canary、实体设备和完整屏幕阅读器未验收。隔离数据库备份恢复因权限门禁要求单独授权创建恢复库而未运行；没有创建 dump 或恢复库。用户随后授权提交、推送、合入 `main`、Actions 部署和生产网页验收，但 `gh auth status` 确认默认账号 token 无效；两次登录未完成，最后一次按用户交接要求停止，因此没有 commit、push、PR、merge 或生产操作。
-
-**下一步**：先由用户完成 `gh auth login -h github.com` 并确认认证有效。下一位 Agent 从当前 `codex/interactive-html-implementation` 工作树提交全部实现，推送并创建 PR；CI 全绿后合入 `main`，跟踪 Actions 部署和迁移，按执行包先关开关验证生产代理/权限/canary，再启用并完成网页验收。最后同步本地 `main`、删除已合并 feature 分支并确认仓库干净。
-
-**对当前状态的影响**：交互 HTML 从“执行包待实施”变为“本地实现与隔离验收完成、生产尚未改变”；远端发布授权已给出，但被 GitHub CLI 认证阻塞。最旧 Session-008 的仍有效事实（8 篇 Agent 记忆评测专题与生产发布结果）已在 STATUS 的 Blog/生产基线中保留，本文件继续维持 5 条。
-
 
 ---
 
 **总条数**：5/5
-**最后更新**：2026-11-22
+**最后更新**：2026-12-08

@@ -125,17 +125,21 @@ export default async function BlogPostPage({ params }: PageProps) {
     showPublicInteractions && markdownContent && canShowBlogAgent(),
   );
   const series = populatedSeries(post.series);
-  const seriesArticles = series
-    ? sortSeriesArticles(
-        (
-          await findBlogPostsForViewer(viewer, {
-            limit: 500,
-            summary: true,
-            depth: 0,
-            seriesId: series.id,
-          })
-        ).docs as unknown as SeriesArticle[],
-      )
+  const [seriesResult, settings, projects, nonSeriesIndex] = await Promise.all([
+    series
+      ? findBlogPostsForViewer(viewer, {
+          limit: 500,
+          summary: true,
+          depth: 0,
+          seriesId: series.id,
+        })
+      : null,
+    findSiteSettingsForViewer(viewer),
+    showPublicInteractions ? findProjectsForViewer(null, 50) : null,
+    series ? null : findArticleIndexForViewer(null),
+  ]);
+  const seriesArticles = seriesResult
+    ? sortSeriesArticles(seriesResult.docs as unknown as SeriesArticle[])
     : [];
   const seriesIndex = seriesArticles.findIndex(
     (article) => String(article.id) === String(post.id),
@@ -146,11 +150,11 @@ export default async function BlogPostPage({ params }: PageProps) {
     seriesIndex >= 0 && seriesIndex < seriesArticles.length - 1
       ? seriesArticles[seriesIndex + 1]
       : null;
-  const [settings, publicIndex, projects] = await Promise.all([
-    findSiteSettingsForViewer(viewer),
-    nextArticle ? null : findArticleIndexForViewer(null),
-    showPublicInteractions ? findProjectsForViewer(null, 50) : null,
-  ]);
+  const publicIndex = series
+    ? nextArticle
+      ? null
+      : await findArticleIndexForViewer(null)
+    : nonSeriesIndex;
   const recommendations = publicIndex
     ? relatedArticles(publicIndex.docs, post, new Set(seriesArticles.map(({ id }) => String(id))))
     : [];

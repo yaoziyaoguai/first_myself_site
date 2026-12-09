@@ -16,6 +16,7 @@ import { InteractiveHtmlEmbed } from "@/components/InteractiveHtmlEmbed";
 import { decorateArticleStructure } from "@/lib/articleStructure";
 import { markerFromElementProps } from "@/lib/interactive-html/ast";
 import { parseMarkdown, renderMarkdown } from "@/lib/renderMarkdown";
+import { normalizeMarkdownLineEndings } from "./interactive";
 import { InteractiveInsertPanel } from "./InteractiveInsertPanel";
 
 import "./styles.css";
@@ -25,17 +26,6 @@ import "./styles.css";
  *
  * Payload 3 custom Field component for textarea fields that should render a
  * side-by-side Markdown editor + live preview inside the admin UI.
- *
- * Registered via `admin.components.Field` on the textarea field config, e.g.
- *   Field: '@/payload/fields/MarkdownPreviewField#MarkdownPreviewField'
- *
- * Alignment strategy:
- *   - The hidden source mirror measures actual wrapped Markdown line positions.
- *   - React Markdown exposes source offsets on rendered block nodes.
- *   - Matching source/preview anchors are interpolated in both directions.
- *
- * This avoids the drift caused by global scroll ratios when rendered images,
- * tables, headings, and paragraph spacing have very different local heights.
  */
 
 type ScrollAnchor = {
@@ -153,12 +143,16 @@ const markdownComponents = {
     <ol data-source-offset={sourceOffset(node)} {...props} />
   ),
   pre: ({ node, children }) => (
-    <ArticleCodeBlock node={node!} sourceOffset={sourceOffset(node)}>{children}</ArticleCodeBlock>
+    <ArticleCodeBlock node={node!} sourceOffset={sourceOffset(node)}>
+      {children}
+    </ArticleCodeBlock>
   ),
   table: ({ node, children }) => (
     <ArticleTable sourceOffset={sourceOffset(node)}>{children}</ArticleTable>
   ),
-  figure: ({ node, ...props }) => <figure data-source-offset={sourceOffset(node)} {...props} />,
+  figure: ({ node, ...props }) => (
+    <figure data-source-offset={sourceOffset(node)} {...props} />
+  ),
   "article-image": ({ node, alt, ...props }) => {
     void node;
     // eslint-disable-next-line @next/next/no-img-element -- 编辑中的图片允许临时 URL 和未填写尺寸。
@@ -178,10 +172,6 @@ function getSourceLines(content: string) {
   });
 }
 
-/**
- * Narrow a Payload field description (which may be a function on the server
- * config) down to the StaticDescription that survives client sanitization.
- */
 function asStaticDescription(value: unknown): StaticDescription | undefined {
   if (typeof value === "string") return value;
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -195,30 +185,22 @@ export const MarkdownPreviewField: TextareaFieldClientComponent = ({
   path,
   readOnly: readOnlyFromProps,
 }) => {
-  // Note: useField returns `disabled` (runtime state from form/permissions).
-  // The legacy `readOnly` return is @deprecated in 3.79.0 and no longer populated
-  // at runtime, so we read `disabled` instead. See @payloadcms/ui/dist/forms/useField/types.d.ts.
   const { value, setValue, showError, errorMessage, disabled } =
     useField<string>({ path });
 
   const readOnly = Boolean(readOnlyFromProps || disabled);
-  // `useField<string>` is a type assertion; empty input is persisted as null.
-  const content = value || "";
+  // 入口统一按 WHATWG <textarea> 语义将 CRLF/CR 归一化为 LF，确保 textarea 光标偏移、
+  // sourceLines 映射、parseMarkdown 与 inspectInteractiveMarkdown 共享同一套 UTF-16 坐标系。
+  const content = useMemo(
+    () => normalizeMarkdownLineEndings(value || ""),
+    [value],
+  );
   const { id: documentId } = useDocumentInfo();
   const tree = useMemo(() => {
     const parsed = parseMarkdown(content);
     decorateArticleStructure(parsed);
     return parsed;
   }, [content]);
-  const embedComponent = useCallback(function PreviewInteractiveHtmlEmbed(props: Record<string, unknown>) {
-    return (
-      <InteractiveHtmlEmbed
-        marker={markerFromElementProps(props)}
-        blogId={documentId}
-        mode="preview"
-      />
-    );
-  }, [documentId]);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const sourceMapRef = useRef<HTMLDivElement>(null);
@@ -306,28 +288,6 @@ export const MarkdownPreviewField: TextareaFieldClientComponent = ({
     [collectAnchors],
   );
 
-  // --- Event handlers -----------------------------------------------------
-
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-      const next = e.target.value;
-      // Preserve the "empty → null" semantics so beforeValidate sees null,
-      // not an empty string. Matches the existing field's expectations.
-      setValue(next || null);
-    },
-    [setValue],
-  );
-
-  const handleTextareaScroll = useCallback(() => {
-    if (!isSyncing.current) lastUserPane.current = "editor";
-    syncScroll("editor-to-preview");
-  }, [syncScroll]);
-
-  const handlePreviewScroll = useCallback(() => {
-    if (!isSyncing.current) lastUserPane.current = "preview";
-    syncScroll("preview-to-editor");
-  }, [syncScroll]);
-
   const handlePreviewLayoutChange = useCallback(() => {
     if (layoutRafId.current) cancelAnimationFrame(layoutRafId.current);
 
@@ -346,6 +306,74 @@ export const MarkdownPreviewField: TextareaFieldClientComponent = ({
     };
 
     layoutRafId.current = requestAnimationFrame(syncLatestLayout);
+  }, [syncScroll]);
+
+  const embedComponent = useCallback(
+    function PreviewInteractiveHtmlEmbed(props: Record<string, unknown>) {
+      const node = props.node as
+        | { position?: { start?: { offset?: number } } }
+        | undefined;
+      return (
+        <InteractiveHtmlEmbed
+          marker={markerFromElementProps(props)}
+          blogId={documentId}
+          mode="preview"
+          sourceOffset={sourceOffset(node)}
+          onLayoutChange={handlePreviewLayoutChange}
+        />
+      );
+    },
+    [documentId, handlePreviewLayoutChange],
+  );
+
+  const focusEditorRange = useCallback(
+    (start: number, end: number) => {
+      const textarea = textareaRef.current;
+      const sourceMap = sourceMapRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      textarea.setSelectionRange(start, end);
+      if (sourceMap) {
+        sourceMap.style.width = `${textarea.clientWidth}px`;
+        const markers = Array.from(
+          sourceMap.querySelectorAll<HTMLElement>("[data-source-offset]"),
+        ).map((element) => ({
+          offset: Number(element.dataset.sourceOffset),
+          top: element.offsetTop,
+        }));
+        const matched = findSourceMarker(markers, start);
+        if (matched) {
+          const maxScroll = Math.max(
+            0,
+            textarea.scrollHeight - textarea.clientHeight,
+          );
+          textarea.scrollTop = clamp(matched.top - 48, 0, maxScroll);
+          lastUserPane.current = "editor";
+          syncScroll("editor-to-preview");
+        }
+      }
+    },
+    [syncScroll],
+  );
+
+  // --- Event handlers -----------------------------------------------------
+
+  const handleChange = useCallback(
+    (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+      const next = normalizeMarkdownLineEndings(e.target.value);
+      setValue(next || null);
+    },
+    [setValue],
+  );
+
+  const handleTextareaScroll = useCallback(() => {
+    if (!isSyncing.current) lastUserPane.current = "editor";
+    syncScroll("editor-to-preview");
+  }, [syncScroll]);
+
+  const handlePreviewScroll = useCallback(() => {
+    if (!isSyncing.current) lastUserPane.current = "preview";
+    syncScroll("preview-to-editor");
   }, [syncScroll]);
 
   // --- Cleanup ------------------------------------------------------------
@@ -421,17 +449,15 @@ export const MarkdownPreviewField: TextareaFieldClientComponent = ({
         currentMarkdown={content}
         disabled={readOnly}
         getCursorOffset={() => textareaRef.current?.selectionStart}
-        onInserted={(markdown) => {
-          const textarea = textareaRef.current;
-          const cursor = textarea?.selectionStart ?? markdown.length;
+        onFocusRange={focusEditorRange}
+        onInserted={(markdown, info) => {
           setValue(markdown);
-          // 插入块已写进正文；把光标移到插入内容之后，便于继续写作。
           requestAnimationFrame(() => {
             const next = textareaRef.current;
             if (!next) return;
             const position = Math.min(
               markdown.length,
-              Math.max(0, cursor + (markdown.length - content.length)),
+              Math.max(0, info.cursorAfter),
             );
             next.focus();
             next.setSelectionRange(position, position);
