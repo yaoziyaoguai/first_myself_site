@@ -1,8 +1,18 @@
+import "../listing.css";
 import type { Metadata } from "next";
-import { siteDefaults, type ContentCard, type TechGroup } from "@/content/siteDefaults";
+import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
+import {
+  siteDefaults,
+  type ContentCard,
+  type TechGroup,
+} from "@/content/siteDefaults";
 import { resolveArray, resolveText } from "@/lib/contentFallback";
 import { getCurrentUser } from "@/lib/auth";
-import { findAboutGlobalForViewer, findSiteSettingsForViewer } from "@/lib/visitorContentCache";
+import {
+  findAboutGlobalForViewer,
+  findSiteSettingsForViewer,
+} from "@/lib/visitorContentCache";
+import { resolveDomainVisual } from "@/lib/viewTransitions";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +45,7 @@ export default async function AboutPage() {
   );
 
   return (
-    <div className="site-shell page-space">
+    <SpotlightSurfaces className="site-shell page-space">
       <header className="page-header tech-grid-backdrop">
         <p className="eyebrow">ABOUT</p>
         <h1>关于我</h1>
@@ -46,49 +56,94 @@ export default async function AboutPage() {
 
       <section className="section-grid">
         <div>
-          <h2 className="section-title">当前方向</h2>
+          <p className="eyebrow">VECTORS</p>
+          <h2 className="section-title mt-3">当前方向</h2>
         </div>
-        <div className="divide-y divide-border border-y border-border">
-          {workDirections.map((direction) => (
-            <article className="grid gap-3 py-7 sm:grid-cols-[11rem_1fr]" key={direction.title}>
-              <h3 className="font-sans text-lg font-medium">{direction.title}</h3>
-              <p className="text-sm leading-7 text-muted-foreground">{direction.description}</p>
-            </article>
-          ))}
+        <div className="grid gap-3.5 sm:grid-cols-3">
+          {workDirections.map((direction, index) => {
+            const domain = resolveDomainVisual(
+              `${direction.title} ${direction.description}`,
+              index,
+            );
+            return (
+              <article
+                className="spotlight-card flex flex-col gap-3.5 p-4"
+                key={direction.title}
+              >
+                <div className="domain-visual-frame" aria-hidden="true">
+                  <div className="domain-visual-plate" data-domain={domain} />
+                  <span className="domain-visual-tag">
+                    VEC-{String(index + 1).padStart(2, "0")}
+                  </span>
+                </div>
+                <div>
+                  <h3 className="font-sans text-lg font-medium">
+                    {direction.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-7 text-muted-foreground">
+                    {direction.description}
+                  </p>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </section>
 
       <section className="section-grid">
         <div>
-          <h2 className="section-title">使用中的工具</h2>
+          <p className="eyebrow">INSTRUMENTS</p>
+          <h2 className="section-title mt-3">使用中的工具</h2>
         </div>
-        <div className="grid border-y border-border sm:grid-cols-3">
-          {techStack.map((group) => (
-            <article className="border-b border-border py-7 last:border-b-0 sm:border-b-0 sm:border-r sm:px-6 sm:first:pl-0 sm:last:border-r-0" key={group.category}>
-              <h3 className="font-sans text-lg font-medium">{group.category}</h3>
+        <div className="grid gap-3.5 sm:grid-cols-3">
+          {techStack.map((group, groupIndex) => (
+            <article
+              className="spotlight-card p-5"
+              key={group.category}
+            >
+              <p className="font-mono text-[0.66rem] uppercase tracking-[0.14em] text-brand-ink">
+                STACK {String(groupIndex + 1).padStart(2, "0")}
+              </p>
+              <h3 className="mt-2 font-sans text-lg font-medium">
+                {group.category}
+              </h3>
               <ul className="mt-4 flex flex-wrap gap-2">
-                {group.items.split(",").map((item) => item.trim()).filter(Boolean).map((item, index) => (
-                  <li className="topic-pill" key={`${index}-${item}`}>{item}</li>
-                ))}
+                {group.items
+                  .split(",")
+                  .map((item) => item.trim())
+                  .filter(Boolean)
+                  .map((item, index) => (
+                    <li className="topic-pill" key={`${index}-${item}`}>
+                      {item}
+                    </li>
+                  ))}
               </ul>
             </article>
           ))}
         </div>
       </section>
 
-      <section className="section-grid">
+      <section className="section-grid border-b-0">
         <div>
-          <h2 className="section-title">反复追问的问题</h2>
+          <p className="eyebrow">INQUIRIES</p>
+          <h2 className="section-title mt-3">反复追问的问题</h2>
         </div>
-        <div className="grid border-y border-border sm:grid-cols-2">
-          {focusAreas.map((area) => (
-            <article className="border-b border-border py-8 last:border-b-0 sm:border-b-0 sm:border-r sm:px-7 sm:first:pl-0 sm:last:border-r-0" key={area.title}>
-              <h3 className="font-sans text-xl font-medium">{area.title}</h3>
-              <p className="mt-3 text-sm leading-7 text-muted-foreground">{area.description}</p>
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {focusAreas.map((area, index) => (
+            <article className="spotlight-card p-6" key={area.title}>
+              <span className="font-mono text-xs text-brand-ink">
+                Q.{String(index + 1).padStart(2, "0")}
+              </span>
+              <h3 className="mt-2 font-sans text-xl font-medium">
+                {area.title}
+              </h3>
+              <p className="mt-3 text-sm leading-7 text-muted-foreground">
+                {area.description}
+              </p>
             </article>
           ))}
         </div>
       </section>
-    </div>
+    </SpotlightSurfaces>
   );
 }

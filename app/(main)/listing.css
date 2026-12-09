@@ -13,10 +13,10 @@
 
   .home-page { @apply pb-20; }
   .home-intro {
-    @apply grid items-end gap-8 border-b border-border pb-10 pt-10 md:grid-cols-[minmax(0,1fr)_auto] md:pb-12 md:pt-14;
+    @apply relative grid items-center gap-8 border-b border-border pb-10 pt-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-10 lg:pb-12 lg:pt-11;
   }
   .home-intro h1 {
-    @apply mt-4 text-5xl font-semibold leading-[1.02] tracking-[-0.05em] sm:text-6xl lg:text-[5.2rem];
+    @apply mt-4 text-5xl font-semibold leading-[1.03] tracking-[-0.05em] sm:text-6xl lg:text-[4.85rem];
   }
   .home-role { @apply mt-4 text-base font-medium leading-7 md:text-lg; }
   .home-bio { @apply mt-2 max-w-xl text-sm leading-7 text-muted-foreground; }
@@ -25,9 +25,9 @@
   }
   .home-feature { @apply flex min-w-0 flex-col p-5 sm:p-7; }
   .home-feature-meta { @apply flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-[0.72rem] text-muted-foreground; }
-  .home-feature-meta > span:first-child { @apply font-semibold uppercase tracking-[0.11em]; }
+  .home-feature-meta > span:first-child { @apply font-semibold uppercase tracking-[0.11em] text-brand-ink; }
   .home-feature h2 {
-    @apply mt-6 text-pretty text-3xl font-semibold leading-[1.18] tracking-[-0.035em] group-hover:text-brand-ink sm:text-[2.45rem];
+    @apply mt-6 text-pretty text-3xl font-semibold leading-[1.18] tracking-[-0.035em] transition-colors duration-200 group-hover:text-brand-ink sm:text-[2.45rem];
     overflow-wrap: anywhere;
   }
   .home-feature-excerpt { @apply mt-4 line-clamp-3 max-w-2xl text-sm leading-7 text-muted-foreground; }
@@ -64,7 +64,7 @@
   .series-feature h3 { @apply mt-3 text-pretty text-2xl font-semibold leading-[1.25] tracking-[-0.035em]; overflow-wrap: anywhere; }
   .series-feature h3 a { @apply inline-flex items-baseline gap-2 hover:text-brand-ink; }
   .series-description { @apply mt-2 text-sm leading-7 text-muted-foreground; }
-  .series-feature-arrow { @apply shrink-0 self-center; }
+  .series-feature-arrow { @apply shrink-0 self-center transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5; }
   .article-filters { @apply flex flex-wrap gap-2; }
   .article-filters button { @apply inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-card px-3 font-mono text-xs text-muted-foreground transition-colors hover:border-brand-ink/60 hover:text-brand-ink; }
   .article-filters button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--brand-ink) 45%, transparent); background: var(--brand-tint); color: var(--brand-ink); }
@@ -73,11 +73,11 @@
   .article-index-status { @apply mb-4 mt-5 text-xs leading-6 text-muted-foreground; }
 }
 
-.archive-search { display: flex; align-items: center; gap: 0.65rem; min-width: min(18rem, 100%); padding-inline: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--muted-foreground); }
+.archive-search { display: flex; align-items: center; gap: 0.65rem; min-width: min(18rem, 100%); padding-inline: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--muted-foreground); transition: border-color 180ms ease, box-shadow 180ms ease; }
 .archive-search input { min-width: 0; width: 100%; min-height: 44px; color: var(--foreground); font-size: 0.875rem; }
 .archive-tools { margin-bottom: 1.1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; justify-content: space-between; }
 .archive-search kbd { color: var(--muted-foreground); font: 0.8rem var(--font-code-mono); }
-.archive-search:focus-within { border-color: var(--primary); }
+.archive-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent); }
 .archive-search input:focus-visible { outline: none; }
 .archive-tab-indicator {
   position: absolute;
@@ -91,7 +91,7 @@
   background: var(--card);
   box-shadow: var(--surface-shadow);
   transform: translate3d(var(--active-tab-left), 0, 0);
-  transition: transform 240ms var(--ease-spring), width 240ms var(--ease-spring);
+  transition: transform 280ms var(--ease-spring), width 240ms var(--ease-out-quint);
   pointer-events: none;
 }
 .article-year-group { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 1.4rem; border-top: 1px solid var(--border-strong); }
@@ -108,28 +108,71 @@
   .archive-tools .archive-search { width: 100%; }
 }
 
+/* ── 双层铣削镜面折射卡片（Dual-Layer Specular Border + Ambient Fill） ─ */
 .spotlight-card {
   position: relative;
+  isolation: isolate;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--card);
   box-shadow: var(--surface-shadow);
-  transition: border-color 220ms var(--ease-spring);
+  transition: border-color 220ms var(--ease-out-quint), transform 260ms var(--ease-out-quint), box-shadow 260ms ease;
 }
-.spotlight-card:hover { border-color: var(--border-strong); }
+
 @media (hover: hover) {
+  /* Layer 1: 1px 金属接缝镜面折射边框（跨卡片边界 140px 联动点亮） */
+  .spotlight-card::before {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(
+      260px circle at var(--spot-x, -999px) var(--spot-y, -999px),
+      var(--spotlight-border),
+      var(--spotlight-sheen) 32%,
+      transparent 74%
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    opacity: var(--spot-opacity, 0);
+    transition: opacity 220ms ease;
+    pointer-events: none;
+  }
+
+  /* Layer 2: 阳极氧化内腔漫反射光晕 */
   .spotlight-card::after {
     content: "";
     position: absolute;
+    z-index: 0;
     inset: 0;
     border-radius: inherit;
-    background: radial-gradient(300px circle at var(--spot-x, 50%) var(--spot-y, -200px), var(--spotlight-fill), transparent 75%);
-    opacity: 0;
-    transition: opacity 210ms ease;
+    background: radial-gradient(
+      360px circle at var(--spot-x, 50%) var(--spot-y, -240px),
+      var(--spotlight-fill),
+      transparent 76%
+    );
+    opacity: var(--spot-opacity, 0);
+    transition: opacity 240ms ease;
     pointer-events: none;
   }
-  .spotlight-card:hover::after { opacity: 1; }
+
+  .spotlight-card > * {
+    position: relative;
+    z-index: 1;
+  }
 }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  a.spotlight-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* ── 首页非对称精密光学主舞台（Precision Optical Hero Stage） ──────── */
 .home-status {
   display: inline-flex;
   align-items: center;
@@ -142,6 +185,7 @@
   font: 0.66rem var(--font-code-mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  box-shadow: var(--surface-shadow);
 }
 .home-status span, .project-status::before {
   width: 0.44rem;
@@ -149,23 +193,280 @@
   flex: none;
   border-radius: 50%;
 }
-.home-status span { background: var(--signal-emerald); animation: status-pulse 2.8s ease-in-out infinite; }
-@keyframes status-pulse { 50% { opacity: 0.45; } }
-.home-directions { border-top: 1px solid var(--border); }
-.home-directions li {
+.home-status span {
+  background: var(--signal-emerald);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--signal-emerald) 65%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-status span { animation: status-pulse 2.8s ease-in-out infinite; }
+}
+@keyframes status-pulse { 50% { opacity: 0.42; } }
+
+.home-telemetry {
   display: grid;
-  grid-template-columns: 3rem 1fr;
-  align-items: baseline;
-  gap: 0.65rem;
-  min-height: 2.1rem;
-  padding: 0.51rem 0;
-  border-bottom: 1px solid var(--border);
-  color: var(--foreground-body);
-  font: 0.75rem var(--font-code-mono);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+  max-width: 31rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+.home-telemetry-cell {
+  display: grid;
+  gap: 0.15rem;
+}
+.home-telemetry-value {
+  color: var(--foreground);
+  font: 600 1.25rem/1.2 var(--font-code-mono);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.home-telemetry-label {
+  color: var(--muted-foreground);
+  font: 0.66rem/1.4 var(--font-code-mono);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.home-directions li > span:first-child { color: var(--muted-foreground); }
-@media (min-width: 768px) { .home-directions { min-width: 15.25rem; } }
+
+.hero-optical-stage {
+  --stage-px: 0;
+  --stage-py: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--surface-shadow);
+}
+
+.hero-optical-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.1rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-subtle) 85%, transparent);
+  padding-inline: 0.85rem;
+  color: var(--muted-foreground);
+  font: 0.64rem var(--font-code-mono);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.hero-optical-hud-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--foreground-body);
+}
+.hero-optical-hud-dot::before {
+  content: "";
+  width: 0.36rem;
+  height: 0.36rem;
+  border-radius: 50%;
+  background: var(--brand-ink);
+  box-shadow: 0 0 8px var(--brand-ink);
+}
+
+.hero-optical-viewport {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  background: var(--background);
+}
+
+.hero-optical-plate {
+  position: absolute;
+  inset: -3.5%;
+  background-image: image-set(
+    url("/visuals/hero-titanium.avif") type("image/avif"),
+    url("/visuals/hero-titanium.webp") type("image/webp")
+  );
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-optical-plate {
+    transform: translate3d(
+      calc(var(--stage-px, 0) * -7px),
+      calc(var(--stage-py, 0) * -5px),
+      0
+    );
+    transition: transform 260ms var(--ease-out-quint);
+    will-change: transform;
+  }
+}
+
+.dark .hero-optical-plate {
+  background-image: image-set(
+    url("/visuals/hero-obsidian.avif") type("image/avif"),
+    url("/visuals/hero-obsidian.webp") type("image/webp")
+  );
+}
+
+/* 光学激光扫描线与十字游标分划板 */
+.hero-optical-reticle {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--border-strong), var(--border-strong)) 14px 14px / 10px 1px no-repeat,
+    linear-gradient(var(--border-strong), var(--border-strong)) 14px 14px / 1px 10px no-repeat,
+    linear-gradient(var(--border-strong), var(--border-strong)) calc(100% - 14px) 14px / 10px 1px no-repeat,
+    linear-gradient(var(--border-strong), var(--border-strong)) calc(100% - 14px) 14px / 1px 10px no-repeat,
+    linear-gradient(var(--border-strong), var(--border-strong)) 14px calc(100% - 14px) / 10px 1px no-repeat,
+    linear-gradient(var(--border-strong), var(--border-strong)) 14px calc(100% - 14px) / 1px 10px no-repeat,
+    linear-gradient(var(--border-strong), var(--border-strong)) calc(100% - 14px) calc(100% - 14px) / 10px 1px no-repeat,
+    linear-gradient(var(--border-strong), var(--border-strong)) calc(100% - 14px) calc(100% - 14px) / 1px 10px no-repeat;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 全高伪元素承托顶部 1px 光束，通过 translate3d 保持 100% 合成层驱动，不触发主线程布局。 */
+  .hero-optical-reticle::after {
+    content: "";
+    position: absolute;
+    inset: 0 8%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--brand-ink) 62%, transparent),
+      transparent
+    ) 0 0 / 100% 1px no-repeat;
+    animation: hero-optical-scan 6.4s ease-in-out infinite;
+  }
+}
+
+@keyframes hero-optical-scan {
+  0%, 100% { transform: translate3d(0, 14%, 0); opacity: 0; }
+  18%, 82% { opacity: 0.85; }
+  50% { transform: translate3d(0, 86%, 0); opacity: 0.95; }
+}
+
+.home-directions {
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-subtle) 72%, transparent);
+  padding-inline: 0.95rem;
+}
+.home-directions li {
+  display: grid;
+  grid-template-columns: 2.6rem 1fr auto;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.25rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--foreground-body);
+  font: 0.73rem var(--font-code-mono);
+  text-transform: uppercase;
+}
+.home-directions li:last-child { border-bottom: 0; }
+.home-directions li > span:first-child { color: var(--brand-ink); font-weight: 600; }
+.home-directions li > i {
+  width: 1.35rem;
+  height: 1px;
+  background: var(--border-strong);
+}
+
+/* ── 三大工程领域双主题装置图谱板（Domain Optical Plates） ──────────── */
+.domain-visual-frame {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 12 / 7;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+}
+
+.domain-visual-plate {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  transition: transform 420ms var(--ease-out-quint);
+}
+
+.domain-visual-plate[data-domain="lineage"] {
+  background-image: image-set(
+    url("/visuals/domain-lineage-light.avif") type("image/avif"),
+    url("/visuals/domain-lineage-light.webp") type("image/webp")
+  );
+}
+.dark .domain-visual-plate[data-domain="lineage"] {
+  background-image: image-set(
+    url("/visuals/domain-lineage-dark.avif") type("image/avif"),
+    url("/visuals/domain-lineage-dark.webp") type("image/webp")
+  );
+}
+
+.domain-visual-plate[data-domain="eval"] {
+  background-image: image-set(
+    url("/visuals/domain-eval-light.avif") type("image/avif"),
+    url("/visuals/domain-eval-light.webp") type("image/webp")
+  );
+}
+.dark .domain-visual-plate[data-domain="eval"] {
+  background-image: image-set(
+    url("/visuals/domain-eval-dark.avif") type("image/avif"),
+    url("/visuals/domain-eval-dark.webp") type("image/webp")
+  );
+}
+
+.domain-visual-plate[data-domain="harness"] {
+  background-image: image-set(
+    url("/visuals/domain-harness-light.avif") type("image/avif"),
+    url("/visuals/domain-harness-light.webp") type("image/webp")
+  );
+}
+.dark .domain-visual-plate[data-domain="harness"] {
+  background-image: image-set(
+    url("/visuals/domain-harness-dark.avif") type("image/avif"),
+    url("/visuals/domain-harness-dark.webp") type("image/webp")
+  );
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :is(.spotlight-card, .home-learning-card):hover .domain-visual-plate {
+    transform: scale(1.035);
+  }
+}
+
+.domain-visual-tag {
+  position: absolute;
+  left: 0.55rem;
+  bottom: 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--card) 86%, transparent);
+  backdrop-filter: blur(8px);
+  padding: 0.14rem 0.42rem;
+  color: var(--muted-foreground);
+  font: 0.62rem var(--font-code-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.home-learning-grid {
+  display: grid;
+  gap: 0.95rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 768px) {
+  .home-learning-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.home-learning-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.05rem;
+}
+
 @media (min-width: 80rem) {
   .grid-crosshair { position: relative; }
   .grid-crosshair::before, .grid-crosshair::after {
@@ -184,16 +485,40 @@
   .grid-crosshair::before { left: calc(-1 * var(--shell-px) - 4px); }
   .grid-crosshair::after { right: calc(-1 * var(--shell-px) - 4px); }
 }
+
+/* ── 首屏零 LCP 延迟入场 + 视口滚动合成器编排（Scroll-Driven） ─────── */
 @keyframes tech-in {
-  from { transform: translate3d(0, 6px, 0); }
+  from { transform: translate3d(0, 8px, 0); }
   to { transform: translate3d(0, 0, 0); }
 }
-.animate-tech-in { animation: tech-in 260ms var(--ease-out-expo) backwards; }
-.home-series.animate-tech-in { animation-delay: 45ms; }
-@media (prefers-reduced-motion: reduce) {
-  .animate-tech-in, .home-status span { animation: none; }
-  .archive-tab-indicator, .spotlight-card, .spotlight-card::after { transition: none; }
+
+@keyframes scroll-dossier-reveal {
+  from {
+    opacity: 0.72;
+    transform: translate3d(0, 12px, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-tech-in { animation: tech-in 320ms var(--ease-out-expo) backwards; }
+  .home-series.animate-tech-in { animation-delay: 55ms; }
+
+  @supports (animation-timeline: view()) {
+    .home-project,
+    .home-learning-card,
+    .project-dossier,
+    .series-feature {
+      animation: scroll-dossier-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+
 .series-meter { display: flex; gap: 3px; }
 .series-meter i { width: 3px; height: 10px; border-radius: 1px; background: var(--muted-foreground); }
 .series-meter i:last-child { background: var(--brand-ink); }
@@ -207,7 +532,7 @@
   line-height: 1.5;
 }
 .series-preview li + li { border-top: 1px solid var(--border); }
-.series-preview a { display: flex; min-height: 44px; align-items: center; gap: 0.5rem; }
+.series-preview a { display: flex; min-height: 44px; align-items: center; gap: 0.5rem; transition: color 150ms ease; }
 .series-preview a:hover { color: var(--brand-ink); }
 .series-preview a > span:first-child {
   flex: none;
@@ -228,12 +553,17 @@
   align-items: center;
   min-height: 4rem;
   border-inline-start: 2px solid transparent;
-  padding: 0.7rem 0.65rem;
+  padding: 0.75rem 0.7rem;
+  transition: background-color 180ms ease, border-color 180ms ease, padding-inline-start 200ms var(--ease-out-quint);
 }
 .home-log:hover { border-inline-start-color: var(--primary); background: var(--card); }
+@media (prefers-reduced-motion: no-preference) {
+  .home-log:hover { padding-inline-start: 0.95rem; }
+}
 .home-log > time, .home-log-time, .home-log-tags { color: var(--muted-foreground); font: 0.71rem var(--font-code-mono); }
 .home-log-heading { grid-row: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.85rem; min-width: 0; }
-.home-log-title { font-size: 0.94rem; font-weight: 550; overflow-wrap: anywhere; }
+.home-log-title { font-size: 0.95rem; font-weight: 560; overflow-wrap: anywhere; transition: color 150ms ease; }
+.home-log:hover .home-log-title { color: var(--brand-ink); }
 .home-log-tags { display: inline-flex; flex-wrap: wrap; gap: 0.4rem 0.7rem; }
 .home-log:hover .home-log-arrow { color: var(--brand-ink); }
 @media (min-width: 768px) {
@@ -241,8 +571,8 @@
   .home-log-heading { grid-row: auto; grid-column: auto; }
   .home-log-arrow { justify-self: end; }
 }
-.project-dossiers { display: grid; gap: 0.9rem; }
-.project-dossier { display: grid; gap: 1.25rem 3rem; padding: 1.25rem; scroll-margin-top: calc(var(--nav-height) + 0.75rem); }
+.project-dossiers { display: grid; gap: 1rem; }
+.project-dossier { display: grid; gap: 1.35rem 2.75rem; padding: 1.25rem; scroll-margin-top: calc(var(--nav-height) + 0.75rem); }
 .project-dossier:target { border-color: var(--primary); }
 .project-status {
   display: inline-flex;
@@ -270,5 +600,17 @@
   font: 0.75rem/1.7 var(--font-code-mono);
 }
 @media (min-width: 768px) {
-  .project-dossier { grid-template-columns: minmax(12rem, 0.75fr) minmax(0, 1.25fr); padding: 1.9rem; }
+  .project-dossier { grid-template-columns: minmax(14rem, 0.82fr) minmax(0, 1.18fr); padding: 1.9rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .archive-tab-indicator,
+  .spotlight-card,
+  .spotlight-card::before,
+  .spotlight-card::after,
+  .hero-optical-plate,
+  .domain-visual-plate {
+    transition-property: opacity, border-color, background-color;
+    transition-duration: 140ms;
+  }
 }

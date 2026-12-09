@@ -52,11 +52,17 @@ export function ArticleArchive({
         if (value === "series") url.searchParams.set("view", "series");
         else url.searchParams.delete("view");
         url.hash = "";
-        if (url.href !== window.location.href) window.history.pushState(null, "", url);
+        if (url.href !== window.location.href) {
+          window.history.pushState(null, "", url);
+        }
       }}
     >
       <div className="archive-tools">
-        <Tabs.List aria-label="文章浏览方式" className="archive-tabs" activateOnFocus>
+        <Tabs.List
+          aria-label="文章浏览方式"
+          className="archive-tabs"
+          activateOnFocus
+        >
           <Tabs.Tab value="articles" className="archive-tab">
             <List size={16} aria-hidden="true" />
             全部文章 <span className="archive-tab-count">{articleCount}</span>

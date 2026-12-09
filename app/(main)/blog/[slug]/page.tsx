@@ -42,6 +42,7 @@ import {
   sortSeriesArticles,
   type SeriesArticle,
 } from "@/lib/blogSeries";
+import { articleTitleTransitionName } from "@/lib/viewTransitions";
 
 export const dynamic = "force-dynamic";
 
@@ -194,7 +195,15 @@ export default async function BlogPostPage({ params }: PageProps) {
             </Link>
           ) : null}
           <div className="flex items-start justify-between gap-4">
-            <h1>{post.title}</h1>
+            <h1
+              style={{
+                viewTransitionName: articleTitleTransitionName(
+                  String(post.slug),
+                ),
+              }}
+            >
+              {post.title}
+            </h1>
             {editUrl && (
               <a
                 href={editUrl}

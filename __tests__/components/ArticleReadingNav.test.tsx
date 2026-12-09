@@ -93,8 +93,10 @@ describe("ArticleReadingNav", () => {
       });
     }
     scrollTo(300);
+    const laser = container.querySelector<HTMLElement>(".reading-progress-laser")!;
     expect(screen.getByRole("progressbar")).toHaveAttribute("value", "14");
     expect(screen.getByText("READ 14%")).toBeInTheDocument();
+    expect(Number(laser.style.getPropertyValue("--reading-progress"))).toBeCloseTo(300 / 2200, 3);
     expect(shell).toHaveAttribute("data-dock-hidden");
     scrollTo(295);
     expect(shell).toHaveAttribute("data-dock-hidden");
@@ -104,6 +106,7 @@ describe("ArticleReadingNav", () => {
     expect(shell).toHaveAttribute("data-dock-hidden");
     scrollTo(2200);
     expect(screen.getByRole("progressbar")).toHaveAttribute("value", "100");
+    expect(Number(laser.style.getPropertyValue("--reading-progress"))).toBe(1);
     expect(shell).not.toHaveAttribute("data-dock-hidden");
   });
 });

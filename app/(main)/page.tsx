@@ -13,13 +13,18 @@ import { getCurrentUser } from "@/lib/auth";
 import { resolveArray, resolveText } from "@/lib/contentFallback";
 import { summarizeExcerpt } from "@/lib/discovery";
 import { articleTags } from "@/lib/articleDiscovery";
-import { buildSeriesCollections } from "@/lib/blogSeries";
+import { buildSeriesCollections, type SeriesArticle } from "@/lib/blogSeries";
 import {
   findArticleIndexForViewer,
   findHomeGlobalForViewer,
   findProjectsForViewer,
 } from "@/lib/visitorContentCache";
 import { formatSiteDate } from "@/lib/siteDate";
+import {
+  articleTitleTransitionName,
+  resolveDomainVisual,
+  seriesTitleTransitionName,
+} from "@/lib/viewTransitions";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +33,12 @@ const researchLabels: Partial<Record<string, string>> = {
   "AI 评测": "AI Evaluation",
   "Agent 系统": "Agent Harness",
 };
+
+const domainTagLabels = {
+  lineage: "OPTICS // DATA LINEAGE",
+  eval: "MATRIX // BENCHMARK EVAL",
+  harness: "ESCAPEMENT // AGENT HARNESS",
+} as const;
 
 export default async function Home() {
   const viewer = await getCurrentUser();
@@ -64,25 +75,75 @@ export default async function Home() {
       : siteDefaults.projects;
   const featuredPost = postsResult.docs[0] ?? null;
   const recentPosts = postsResult.docs.slice(1, 4);
-  const [featuredCollection] = buildSeriesCollections(postsResult.docs);
+  const seriesCollections = buildSeriesCollections(
+    postsResult.docs as unknown as SeriesArticle[],
+  );
+  const [featuredCollection] = seriesCollections;
 
   return (
     <SpotlightSurfaces className="site-shell home-page">
       <header className="home-intro tech-grid-backdrop">
         <div>
-          <p className="home-status"><span aria-hidden="true" /> Online · Data &amp; AI Agent Engineering</p>
+          <p className="home-status">
+            <span aria-hidden="true" /> Online · Data &amp; AI Agent Engineering
+          </p>
           <h1>{title}</h1>
           <p className="home-role">{role}</p>
           <p className="home-bio">{bio}</p>
+
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Link prefetch={false} className="primary-link" href="/blog">
+              浏览文章
+              <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+            <Link prefetch={false} className="text-link px-2" href="/projects">
+              项目与实验 →
+            </Link>
+          </div>
+
+          <dl className="home-telemetry" aria-label="站点工程概览">
+            <div className="home-telemetry-cell">
+              <dt className="home-telemetry-label">Dispatches</dt>
+              <dd className="home-telemetry-value">
+                {String(postsResult.docs.length).padStart(2, "0")}
+              </dd>
+            </div>
+            <div className="home-telemetry-cell">
+              <dt className="home-telemetry-label">Monographs</dt>
+              <dd className="home-telemetry-value">
+                {String(seriesCollections.length).padStart(2, "0")}
+              </dd>
+            </div>
+            <div className="home-telemetry-cell">
+              <dt className="home-telemetry-label">Experiments</dt>
+              <dd className="home-telemetry-value">
+                {String(projects.length).padStart(2, "0")}
+              </dd>
+            </div>
+          </dl>
         </div>
-        <ol className="home-directions" aria-label="当前研究方向">
-          {directions.map(({ label }, index) => (
-            <li key={label}>
-              <span aria-hidden="true">{String(index + 1).padStart(2, "0")} /</span>
-              <span>{researchLabels[label] ?? label}</span>
-            </li>
-          ))}
-        </ol>
+
+        <div className="hero-optical-stage spotlight-card">
+          <div className="hero-optical-hud" aria-hidden="true">
+            <span className="hero-optical-hud-dot">OPTICAL BENCH · 264° OKLCH</span>
+            <span>VERNIER 0.01MM</span>
+          </div>
+          <div className="hero-optical-viewport" aria-hidden="true">
+            <div className="hero-optical-plate" />
+            <div className="hero-optical-reticle" />
+          </div>
+          <ol className="home-directions" aria-label="当前研究方向">
+            {directions.map(({ label }, index) => (
+              <li key={label}>
+                <span aria-hidden="true">
+                  {String(index + 1).padStart(2, "0")} /
+                </span>
+                <span>{researchLabels[label] ?? label}</span>
+                <i aria-hidden="true" />
+              </li>
+            ))}
+          </ol>
+        </div>
       </header>
 
       <section className="home-lead grid-crosshair" aria-label="最新文章与专题">
@@ -97,17 +158,35 @@ export default async function Home() {
               <time dateTime={featuredPost.publishedDate}>
                 {formatSiteDate(featuredPost.publishedDate).replaceAll("-", ".")}
               </time>
-              {featuredPost.readingTime && <span>{featuredPost.readingTime}</span>}
+              {featuredPost.readingTime && (
+                <span>{featuredPost.readingTime}</span>
+              )}
             </span>
-            <h2>{featuredPost.title}</h2>
+            <h2
+              style={{
+                viewTransitionName: articleTitleTransitionName(
+                  String(featuredPost.slug),
+                ),
+              }}
+            >
+              {featuredPost.title}
+            </h2>
             <span className="home-feature-excerpt">
               {summarizeExcerpt(featuredPost.excerpt, 150)}
             </span>
             <span className="home-feature-bottom">
               <span className="home-log-tags">
-                {articleTags(featuredPost.tags).slice(0, 3).map((tag) => <span key={tag}>#{tag}</span>)}
+                {articleTags(featuredPost.tags)
+                  .slice(0, 3)
+                  .map((tag) => (
+                    <span key={tag}>#{tag}</span>
+                  ))}
               </span>
-              <ArticleLinkFeedback className="home-feature-action" iconSize={16} idleLabel="阅读全文" />
+              <ArticleLinkFeedback
+                className="home-feature-action"
+                iconSize={16}
+                idleLabel="阅读全文"
+              />
             </span>
           </Link>
         ) : (
@@ -123,10 +202,20 @@ export default async function Home() {
         <aside className="home-series spotlight-card animate-tech-in">
           <p className="home-series-label">
             Featured Track
-            {featuredCollection && <span className="series-meter" aria-hidden="true"
-              data-completed={featuredCollection.series.progress === "completed"}>
-              <i /><i /><i /><i />
-            </span>}
+            {featuredCollection && (
+              <span
+                className="series-meter"
+                aria-hidden="true"
+                data-completed={
+                  featuredCollection.series.progress === "completed"
+                }
+              >
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            )}
           </p>
           {featuredCollection ? (
             <>
@@ -134,6 +223,11 @@ export default async function Home() {
                 <Link
                   prefetch={false}
                   href={`/blog/series/${featuredCollection.series.slug}`}
+                  style={{
+                    viewTransitionName: seriesTitleTransitionName(
+                      String(featuredCollection.series.slug),
+                    ),
+                  }}
                 >
                   {featuredCollection.series.title}
                 </Link>
@@ -142,14 +236,21 @@ export default async function Home() {
                 {featuredCollection.series.description}
               </p>
               <p className="mt-3 font-mono text-xs text-muted-foreground">
-                共 {featuredCollection.articles.length} 篇 · {featuredCollection.series.progress === "completed" ? "已完结" : "持续更新"}
+                共 {featuredCollection.articles.length} 篇 ·{" "}
+                {featuredCollection.series.progress === "completed"
+                  ? "已完结"
+                  : "持续更新"}
               </p>
               <ol className="series-preview mt-3">
                 {featuredCollection.articles.slice(0, 3).map((article, index) => (
                   <li key={article.id}>
                     <Link prefetch={false} href={`/blog/${article.slug}`}>
-                      <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-                      <span className="series-preview-title">{String(article.title)}</span>
+                      <span aria-hidden="true">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span className="series-preview-title">
+                        {String(article.title)}
+                      </span>
                       <ArticleLinkFeedback compact iconSize={13} />
                     </Link>
                   </li>
@@ -202,13 +303,30 @@ export default async function Home() {
                   {formatSiteDate(post.publishedDate).replaceAll("-", ".")}
                 </time>
                 <span className="home-log-heading">
-                  <span className="home-log-title">{post.title}</span>
+                  <span
+                    className="home-log-title"
+                    style={{
+                      viewTransitionName: articleTitleTransitionName(
+                        String(post.slug),
+                      ),
+                    }}
+                  >
+                    {post.title}
+                  </span>
                   <span className="home-log-tags">
-                    {articleTags(post.tags).slice(0, 2).map((tag) => <span key={tag}>#{tag}</span>)}
+                    {articleTags(post.tags)
+                      .slice(0, 2)
+                      .map((tag) => (
+                        <span key={tag}>#{tag}</span>
+                      ))}
                   </span>
                 </span>
                 <span className="home-log-time">{post.readingTime}</span>
-                <ArticleLinkFeedback className="home-log-arrow" compact iconSize={16} />
+                <ArticleLinkFeedback
+                  className="home-log-arrow"
+                  compact
+                  iconSize={16}
+                />
               </Link>
             ))
           )}
@@ -236,20 +354,18 @@ export default async function Home() {
                 <ProjectStatus period={project.period} />
                 <ArrowUpRight
                   aria-hidden="true"
-                  className="text-muted-foreground transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                  className="text-muted-foreground transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-ink"
                   size={18}
                 />
               </div>
-              <h3 className="mt-5 font-sans text-[1.65rem] font-semibold tracking-[-0.035em]">
+              <h3 className="mt-5 font-sans text-[1.65rem] font-semibold tracking-[-0.035em] transition-colors duration-200 group-hover:text-brand-ink">
                 {project.title}
               </h3>
               <p className="mt-4 text-sm leading-7 text-muted-foreground">
                 {project.description}
               </p>
               {project.highlights[0]?.text && (
-                <p className="project-note">
-                  {project.highlights[0].text}
-                </p>
+                <p className="project-note">{project.highlights[0].text}</p>
               )}
               <div className="mt-auto flex flex-wrap gap-x-3 gap-y-2 pt-6">
                 {project.tags
@@ -268,33 +384,51 @@ export default async function Home() {
         </div>
       </section>
 
-      <section className="section-grid home-learning">
-        <div>
-          <h2 className="section-title">最近在学习</h2>
+      <section className="pt-12 md:pt-16 home-learning">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">ACTIVE DOMAINS</p>
+            <h2 className="section-title mt-3">最近在学习</h2>
+          </div>
           {admin ? (
             <Link
               prefetch={false}
-              className="text-link mt-4"
+              className="text-link"
               href="/admin/globals/home"
             >
               管理最近学习 →
             </Link>
           ) : null}
         </div>
-        <div className="divide-y divide-border border-y border-border">
-          {learningAreas.map((area) => (
-            <article
-              className="grid gap-3 py-7 sm:grid-cols-[11rem_1fr]"
-              key={area.title}
-            >
-              <h3 className="font-sans text-lg font-medium tracking-tight">
-                {area.title}
-              </h3>
-              <p className="text-sm leading-7 text-muted-foreground">
-                {area.description}
-              </p>
-            </article>
-          ))}
+        <div className="home-learning-grid">
+          {learningAreas.map((area, index) => {
+            const domain = resolveDomainVisual(
+              `${area.title} ${area.description}`,
+              index,
+            );
+            return (
+              <article
+                className="home-learning-card spotlight-card"
+                key={area.title}
+              >
+                <div className="domain-visual-frame" aria-hidden="true">
+                  <div className="domain-visual-plate" data-domain={domain} />
+                  <span className="domain-visual-tag">
+                    {String(index + 1).padStart(2, "0")} ·{" "}
+                    {domainTagLabels[domain]}
+                  </span>
+                </div>
+                <div className="px-1 pb-1">
+                  <h3 className="font-sans text-lg font-semibold tracking-tight">
+                    {area.title}
+                  </h3>
+                  <p className="mt-2.5 text-sm leading-7 text-muted-foreground">
+                    {area.description}
+                  </p>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </section>
     </SpotlightSurfaces>
