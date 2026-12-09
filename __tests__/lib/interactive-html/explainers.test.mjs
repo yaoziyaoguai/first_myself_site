@@ -27,6 +27,7 @@ function open(name) {
     );
   };
   return {
+    window: dom.window,
     document,
     change,
     click: (selector) => document.querySelector(selector).click(),
@@ -109,4 +110,80 @@ describe("article interactive explanations", () => {
     expect(document.querySelector("#edge2").getAttribute("d")).toContain("C");
     expect(document.querySelector("#seed").disabled).toBe(true);
   });
+  it.each(["delivery-timeline", "dependency-steps"])(
+    "switches dual-theme tokens only when event.source is window.parent and measures body box height for %s",
+    (name) => {
+      const html = readFileSync(
+        `docs/article-updates/governance-longform-03/interactive/${name}.html`,
+        "utf8",
+      );
+      // 确认测量的是 document.body.getBoundingClientRect().height，不再引用会被视口锁死的 documentElement.scrollHeight
+      expect(html).toContain("document.body.getBoundingClientRect().height");
+      expect(html).not.toContain("documentElement.scrollHeight");
+
+      const { window, document } = open(name);
+      // 非 window.parent 的伪造消息来源必须被拒绝
+      window.dispatchEvent(
+        new window.MessageEvent("message", {
+          source: null,
+          data: { type: "host-theme", theme: "dark" },
+        }),
+      );
+      expect(document.documentElement.dataset.theme).toBeUndefined();
+
+      // 来自真实 window.parent 的主题同步消息正常生效
+      window.dispatchEvent(
+        new window.MessageEvent("message", {
+          source: window.parent,
+          data: { type: "host-theme", theme: "dark" },
+        }),
+      );
+      expect(document.documentElement.dataset.theme).toBe("dark");
+      window.dispatchEvent(
+        new window.MessageEvent("message", {
+          source: window.parent,
+          data: { type: "host-theme", theme: "light" },
+        }),
+      );
+      expect(document.documentElement.dataset.theme).toBe("light");
+
+      // 模拟 CSSOM View 规范下 documentElement.scrollHeight 卡在 851px 高水位时，收起 <details> 仍能按 body 实际盒高回缩到 668px
+      const parentPostMessage = [];
+      Object.defineProperty(window, "parent", {
+        configurable: true,
+        value: {
+          postMessage: (payload) => parentPostMessage.push(payload),
+        },
+      });
+      Object.defineProperty(document.documentElement, "scrollHeight", {
+        configurable: true,
+        get: () => 851,
+      });
+      let currentBodyHeight = 668;
+      document.body.getBoundingClientRect = () => ({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 736,
+        bottom: currentBodyHeight,
+        width: 736,
+        height: currentBodyHeight,
+        toJSON: () => ({}),
+      });
+
+      const details = document.querySelector("details");
+      details.dispatchEvent(new window.Event("toggle"));
+      currentBodyHeight = 851;
+      details.dispatchEvent(new window.Event("toggle"));
+      currentBodyHeight = 668;
+      details.dispatchEvent(new window.Event("toggle"));
+
+      expect(parentPostMessage).toEqual([
+        { type: "interactive-resize", height: 668 },
+        { type: "interactive-resize", height: 851 },
+        { type: "interactive-resize", height: 668 },
+      ]);
+    },
+  );
 });

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "../globals.css";
 import { isAdmin } from "@/lib/auth";
 import { Footer } from "@/components/Footer";
@@ -9,13 +9,34 @@ import { SITE_URL, siteDefaults } from "@/content/siteDefaults";
 import { buildSiteJsonLd, OG_DEFAULT_PATH, serializeJsonLd } from "@/lib/discovery";
 import { siteThemeScript } from "@/lib/siteTheme";
 
-const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans", display: "swap" });
-const mono = Geist_Mono({
-  subsets: ["latin"],
+const sans = localFont({
+  src: "../../src/assets/fonts/Geist-Latin.woff2",
+  variable: "--font-geist-sans",
+  display: "swap",
+  weight: "100 900",
+  declarations: [
+    {
+      prop: "unicode-range",
+      value:
+        "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
+});
+
+const mono = localFont({
+  src: "../../src/assets/fonts/GeistMono-Latin.woff2",
   variable: "--font-geist-mono",
   display: "optional",
   preload: false,
   adjustFontFallback: false,
+  weight: "100 900",
+  declarations: [
+    {
+      prop: "unicode-range",
+      value:
+        "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
 });
 
 export const metadata: Metadata = {
@@ -36,7 +57,6 @@ export const metadata: Metadata = {
     locale: "zh_CN",
     siteName: "Jinkun Wang",
     url: SITE_URL,
-
   },
   twitter: {
     card: "summary_large_image",

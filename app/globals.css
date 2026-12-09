@@ -481,6 +481,13 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--card);
+  color-scheme: light dark;
+  transition: height 200ms var(--ease-spring);
+}
+
+.interactive-html__frame--sized {
+  height: calc(var(--interactive-reported-height) + 2px);
+  min-height: 262px;
 }
 
 .interactive-html--expanded {
@@ -498,14 +505,27 @@
   height: min(80dvh, 960px);
 }
 
+.interactive-html--expanded .interactive-html__frame--sized {
+  height: calc(var(--interactive-reported-height) + 2px);
+}
+
 @media (max-width: 640px) {
   .interactive-html__frame {
     height: min(74svh, 640px);
     min-height: 440px;
   }
 
+  .interactive-html__frame--sized {
+    height: calc(var(--interactive-reported-height) + 2px);
+    min-height: 262px;
+  }
+
   .interactive-html--expanded .interactive-html__frame {
     height: min(78dvh, 640px);
+  }
+
+  .interactive-html--expanded .interactive-html__frame--sized {
+    height: calc(var(--interactive-reported-height) + 2px);
   }
 }
 

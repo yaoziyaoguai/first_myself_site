@@ -6,13 +6,18 @@
 
 关键词：克制、编辑感、个人气质、内容优先、技术可信度。
 
-### 文章互动图解（2026-11-06）
+### 文章互动图解与精密工程志双主题契约（2026-12-08 升级）
 
-互动块使用与正文一致的双主题表面和字体。时间线按观察时点分别重算运行、产出、消费者证据，依赖图以不同业务日期的对象与实际有向闭环表达差别。示意事件明确标为合成，正文保留完整结论。
+互动块使用与正文一致的 264° 冷钛浅色 / 曜石暗色双主题表面；受 `sandbox="allow-scripts"` 与 `font-src data:` 隔离边界约束，沙箱内部文档不继承父页面自托管 `@font-face`，统一采用原生系统无衬线与等宽字体栈（`PingFang SC` / `HarmonyOS Sans SC` / `system-ui` 与 `SFMono-Regular` / `Consolas`）。时间线按观察时点分别重算运行、产出、消费者证据，依赖图以不同业务日期的对象与实际有向闭环表达差别。示意事件明确标为合成，正文保留完整结论。
+
+- **零权限双主题与自适应高度消息协议**（保持 `sandbox="allow-scripts"`，不授予 `allow-same-origin`）：
+  1. **主题无损同步（Host → Sandbox）**：宿主在 iframe 首次 `onLoad`、收到 `{ type: "interactive-ready" }` 以及根元素 `html.dark` 切换时，向 `iframe.contentWindow` 单向发送 `{ type: "host-theme", theme: "light" | "dark" }`。内嵌 HTML 校验 `event.source === window.parent` 后通过 `:root[data-theme="dark"]` 与 `@media (prefers-color-scheme: dark)` 切换冷钛（`#ffffff` / `#f4f6fb`）与曜石（`#131620` / `#181c28`）令牌，不重建 iframe、不丢失运行态（在系统浅色 + 站点手动 `.dark` 下首次挂载至接收 `host-theme` 前存在一帧固有过渡）。
+  2. **自然高度上报（Sandbox → Host）**：内嵌 HTML 在渲染与 `ResizeObserver` 尺寸变化时测量实际内容盒高（`Math.ceil(document.body.getBoundingClientRect().height)`，避免使用受视口锁死的 `documentElement.scrollHeight`）并调用 `window.parent.postMessage({ type: "interactive-resize", height }, "*")`。宿主严格校验 `event.source === iframeRef.current?.contentWindow`、补偿上下 `2px` 边框、将高度钳制在 `[260, 1400]` 整数像素内，并带 `rAF` 合并与 1 秒窗口超阈值 2 秒冷却熔断；未接入该协议的存量静态 HTML 保持原有响应式默认高度。
+- **后台创作与双栏同步工作台**：
+  - Payload 后台上传前在浏览器本地先执行 `validateAndAdaptPublicHtmlBytes({ adapt: true })`（严格 UTF-8 校验、去 BOM、统一 LF 换行、自动剥离 `Answer me with HTML` 的 `#am-source` 隐藏源文与复制按钮、全量 HTML/CSS 静态行号诊断），再以规范字节计算 SHA-256 上传服务端独立复核。
+  - 支持文中已有 `interactive-html` Marker 实时诊断、源码定位、Fence 复制与**原地替换版本 / 仅更新标题说明**；双栏预览透传精确 `data-source-offset` 锚点并对齐 `.interactive-html__*` 预览样式。
 
 放大、重载、停止集中在沙箱顶栏，iframe 外侧使用主题衬垫和细边框。宽屏展开最多 1120px，至少为正文原宽度。展开复用同一个 iframe，临时隐藏旁边目录，收回时恢复。键盘在宿主工具栏按 Escape 可收回并回到尺寸按钮。
-
-这些是显示容器与本地内容包的改动，不代表线上文章已更新。文章包、发布 Skill 的便携补丁与发布边界见 `docs/article-updates/governance-longform-03/README.md`；实际浏览器证据见 `TESTING_GUIDE.md`。
 
 生产手机验收发现固定机器人入口会压住放大图解。沿用既有 1280px Agent 断点：窄屏展开互动时仅让入口暂时不可见 / 不可点击，收回立即恢复；不销毁 Agent、不改变历史或 iframe 状态，桌面宽屏仍保留入口。不通过提高图解层级覆盖导航、对话框或其他业务浮层。
 
@@ -58,7 +63,7 @@
 
 - 标题、正文与界面使用 Geist Sans，中文依次使用 PingFang SC、HarmonyOS Sans SC、Hiragino Sans GB、Noto Sans CJK SC 与 Microsoft YaHei。
 - 代码与元信息使用 Geist Mono，后接 SFMono-Regular 和 Consolas。代码高亮在服务端使用 One Light 和 Tokyo Night。
-- Geist 随站点构建生成同源字体资源。正文宽度、行高和断行使用 [`app/globals.css`](app/globals.css) 中的排版规则。
+- Geist 随站点通过 `next/font/local` 自托管 Latin 子集可变字体资源（`Geist-Latin.woff2` 27.7 KiB 预加载、`GeistMono-Latin.woff2` 30.6 KiB 按需加载，显式限定 Latin `unicode-range`），构建期零外部网络依赖。正文宽度、行高和断行使用 [`app/globals.css`](app/globals.css) 中的排版规则。
 
 ### 间距与边界
 

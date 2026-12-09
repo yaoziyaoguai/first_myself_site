@@ -65,8 +65,8 @@ export function AnalyticsTracker() {
 
   useEffect(() => {
     const privacy = navigator as PrivacyNavigator;
-    const explicitOptOut = new URLSearchParams(window.location.search)
-      .get("analytics") === "off";
+    const explicitOptOut =
+      new URLSearchParams(window.location.search).get("analytics") === "off";
     let tabOptedOut = explicitOptOut;
     try {
       if (explicitOptOut) {
@@ -100,7 +100,16 @@ export function AnalyticsTracker() {
         : null;
     let maxScrollDepth = readScrollDepth();
     let heartbeatTimeout: number | null = null;
+    let scrollFrame = 0;
     let stopped = false;
+
+    const flushScrollDepth = () => {
+      if (scrollFrame !== 0) {
+        window.cancelAnimationFrame(scrollFrame);
+        scrollFrame = 0;
+      }
+      maxScrollDepth = Math.max(maxScrollDepth, readScrollDepth());
+    };
 
     const readEngagedSeconds = () => {
       const activeMilliseconds =
@@ -108,8 +117,9 @@ export function AnalyticsTracker() {
       return Math.round((engagedMilliseconds + activeMilliseconds) / 1_000);
     };
 
-    const heartbeat = (preferBeacon = false) =>
-      postAnalytics(
+    const heartbeat = (preferBeacon = false) => {
+      flushScrollDepth();
+      return postAnalytics(
         {
           event: "heartbeat",
           sessionId,
@@ -119,6 +129,7 @@ export function AnalyticsTracker() {
         },
         preferBeacon,
       );
+    };
 
     const stopHeartbeat = () => {
       if (heartbeatTimeout !== null) window.clearTimeout(heartbeatTimeout);
@@ -176,7 +187,11 @@ export function AnalyticsTracker() {
     const handleFocus = () => resumeEngagement();
 
     const handleScroll = () => {
-      maxScrollDepth = Math.max(maxScrollDepth, readScrollDepth());
+      if (scrollFrame !== 0) return;
+      scrollFrame = window.requestAnimationFrame(() => {
+        scrollFrame = 0;
+        maxScrollDepth = Math.max(maxScrollDepth, readScrollDepth());
+      });
     };
 
     const handlePageHide = () => {
@@ -199,6 +214,10 @@ export function AnalyticsTracker() {
     return () => {
       stopped = true;
       stopHeartbeat();
+      if (scrollFrame !== 0) {
+        window.cancelAnimationFrame(scrollFrame);
+        scrollFrame = 0;
+      }
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("blur", handleBlur);
       window.removeEventListener("focus", handleFocus);
