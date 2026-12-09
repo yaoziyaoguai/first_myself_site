@@ -44,7 +44,34 @@
   --nav-height: 3.75rem;
   --radius: 0.5rem;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141,
+    0.281 6.7%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.017,
+    1.077,
+    1.121,
+    1.149 24.3%,
+    1.159,
+    1.163,
+    1.161,
+    1.154 29.9%,
+    1.129 32.8%,
+    1.051 39.6%,
+    1.017 43.1%,
+    0.991,
+    0.977 51%,
+    0.974 53.8%,
+    0.975 57.1%,
+    0.997 69.8%,
+    1.003 76.9%,
+    1
+  );
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   --background: oklch(0.984 0.003 264);
@@ -79,8 +106,10 @@
   --ring: var(--primary);
   --surface-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 8px 20px -8px rgb(15 23 42 / 5%);
   --popover-shadow: var(--surface-shadow), 0 1.5rem 4rem rgb(15 23 42 / 18%);
-  --spotlight-fill: rgb(29 78 216 / 5.5%);
-  --overlay: rgb(9 13 22 / 52%);
+  --spotlight-fill: rgb(29 78 216 / 6.5%);
+  --spotlight-border: rgb(29 78 216 / 52%);
+  --spotlight-sheen: rgb(255 255 255 / 88%);
+  --overlay: rgb(9 13 22 / 58%);
   --scroll-shadow: rgb(15 23 42 / 14%);
 
   --sidebar: var(--surface-subtle);
@@ -123,7 +152,21 @@
   --ring: var(--brand-ink);
   --surface-shadow: inset 0 1px 0 rgb(255 255 255 / 6.5%), 0 10px 28px -10px rgb(0 0 0 / 55%);
   --popover-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), 0 0 0 1px rgb(0 0 0 / 50%), 0 1.5rem 4rem rgb(0 0 0 / 40%);
-  --spotlight-fill: rgb(59 130 246 / 9%);
-  --overlay: rgb(0 0 0 / 68%);
+  --spotlight-fill: rgb(59 130 246 / 11%);
+  --spotlight-border: rgb(96 165 250 / 78%);
+  --spotlight-sheen: rgb(224 242 254 / 35%);
+  --overlay: rgb(3 6 14 / 76%);
   --scroll-shadow: rgb(0 0 0 / 55%);
+}
+
+@property --radar-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --spot-opacity {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
 }

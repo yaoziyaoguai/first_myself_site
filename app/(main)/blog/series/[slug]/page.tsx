@@ -4,11 +4,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleBackLink } from "@/components/ArticleBackLink";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
+import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { getCurrentUser } from "@/lib/auth";
 import { sortSeriesArticles, type SeriesArticle } from "@/lib/blogSeries";
 import { OG_DEFAULT_PATH, summarizeExcerpt } from "@/lib/discovery";
-import { findBlogPostsForViewer, findPublishedSeriesBySlug } from "@/lib/visitorContentCache";
+import {
+  findBlogPostsForViewer,
+  findPublishedSeriesBySlug,
+} from "@/lib/visitorContentCache";
 import { formatSiteDate } from "@/lib/siteDate";
+import {
+  articleTitleTransitionName,
+  resolveDomainVisual,
+  seriesTitleTransitionName,
+} from "@/lib/viewTransitions";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +25,9 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const series = await findPublishedSeriesBySlug(await getCurrentUser(), slug);
 
@@ -29,7 +40,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: series.title,
       description: series.description,
       type: "website",
-      images: [{ url: OG_DEFAULT_PATH, width: 1200, height: 630, type: "image/png" }],
+      images: [
+        { url: OG_DEFAULT_PATH, width: 1200, height: 630, type: "image/png" },
+      ],
     },
   };
 }
@@ -47,33 +60,67 @@ export default async function BlogSeriesPage({ params }: PageProps) {
     seriesId: series.id,
     summary: true,
   });
-  const articles = sortSeriesArticles(result.docs as unknown as SeriesArticle[]);
+  const articles = sortSeriesArticles(
+    result.docs as unknown as SeriesArticle[],
+  );
+  const domain = resolveDomainVisual(
+    `${series.title} ${series.description ?? ""}`,
+    0,
+  );
 
   return (
-    <div className="site-shell page-space">
-      <ArticleBackLink key={series.slug} pathname={`/blog/series/${series.slug}`} className="text-link mb-10" />
+    <SpotlightSurfaces className="site-shell page-space">
+      <ArticleBackLink
+        key={series.slug}
+        pathname={`/blog/series/${series.slug}`}
+        className="text-link mb-10"
+      />
 
-      <header className="tech-grid-backdrop grid gap-7 border-b border-border pb-9 md:grid-cols-[minmax(0,1fr)_9rem] md:items-end md:pb-12">
+      <header className="tech-grid-backdrop grid gap-8 border-b border-border pb-9 lg:grid-cols-[minmax(0,1.25fr)_minmax(18rem,0.75fr)] lg:items-end lg:pb-12">
         <div className="max-w-4xl">
           <p className="eyebrow">文章合集</p>
-          <h1 className="mt-5 break-words text-pretty font-sans text-[2.25rem] font-medium leading-[1.25] tracking-[-0.035em] md:text-5xl">
+          <h1
+            className="mt-5 break-words text-pretty font-sans text-[2.25rem] font-medium leading-[1.25] tracking-[-0.035em] md:text-5xl"
+            style={{
+              viewTransitionName: seriesTitleTransitionName(
+                String(series.slug),
+              ),
+            }}
+          >
             {series.title}
           </h1>
           <p className="mt-5 max-w-3xl text-sm leading-7 text-muted-foreground md:text-base md:leading-8">
             {series.description}
           </p>
-          {articles[0] ? (
-            <Link className="text-link mt-6" href={`/blog/${String(articles[0].slug)}`}>从第一篇开始读 →</Link>
-          ) : null}
+          <div className="mt-6 flex flex-wrap items-center gap-4">
+            {articles[0] ? (
+              <Link
+                className="primary-link"
+                href={`/blog/${String(articles[0].slug)}`}
+              >
+                从第一篇开始读 →
+              </Link>
+            ) : null}
+            <span className="font-mono text-xs text-muted-foreground">
+              {series.progress === "completed" ? "已完结" : "持续更新"} ·{" "}
+              {articles.length} 篇文章
+            </span>
+          </div>
         </div>
-        <div className="border-l border-border pl-5 font-mono text-xs leading-6 text-muted-foreground md:text-right">
-          <p>{series.progress === "completed" ? "已完结" : "持续更新"}</p>
-          <p>{articles.length} 篇文章</p>
+        <div className="spotlight-card p-2.5" aria-hidden="true">
+          <div className="domain-visual-frame">
+            <div className="domain-visual-plate" data-domain={domain} />
+            <span className="domain-visual-tag">
+              MONOGRAPH · {String(articles.length).padStart(2, "0")} VOL
+            </span>
+          </div>
         </div>
       </header>
 
       {articles.length === 0 ? (
-        <div className="empty-state mt-12">这个合集已经建立，文章仍在整理中。</div>
+        <div className="empty-state mt-12">
+          这个合集已经建立，文章仍在整理中。
+        </div>
       ) : (
         <ol className="article-index-list mt-9 md:mt-12">
           {articles.map((article, index) => {
@@ -95,7 +142,14 @@ export default async function BlogSeriesPage({ params }: PageProps) {
                     第 {String(index + 1).padStart(2, "0")} 篇
                   </span>
                   <span>
-                    <span className="article-row-title">
+                    <span
+                      className="article-row-title"
+                      style={{
+                        viewTransitionName: articleTitleTransitionName(
+                          String(article.slug),
+                        ),
+                      }}
+                    >
                       {String(article.title ?? "未命名文章")}
                     </span>
                     <span className="article-row-excerpt">
@@ -103,7 +157,8 @@ export default async function BlogSeriesPage({ params }: PageProps) {
                     </span>
                     <span className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 font-mono text-[0.68rem] text-muted-foreground">
                       <time>{publishedDate}</time>
-                      {typeof article.readingTime === "string" && article.readingTime ? (
+                      {typeof article.readingTime === "string" &&
+                      article.readingTime ? (
                         <span>{article.readingTime}</span>
                       ) : null}
                       {tags.map((tag) => (
@@ -122,6 +177,6 @@ export default async function BlogSeriesPage({ params }: PageProps) {
           })}
         </ol>
       )}
-    </div>
+    </SpotlightSurfaces>
   );
 }

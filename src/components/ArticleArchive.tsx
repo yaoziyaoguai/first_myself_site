@@ -4,6 +4,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { LibraryBig, List } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
+import { runSoftViewTransition } from "@/lib/viewTransitions";
 
 export function ArticleArchive({
   articles,
@@ -48,15 +49,23 @@ export function ArticleArchive({
     <Tabs.Root
       value={view}
       onValueChange={(value) => {
-        const url = new URL(window.location.href);
-        if (value === "series") url.searchParams.set("view", "series");
-        else url.searchParams.delete("view");
-        url.hash = "";
-        if (url.href !== window.location.href) window.history.pushState(null, "", url);
+        runSoftViewTransition(() => {
+          const url = new URL(window.location.href);
+          if (value === "series") url.searchParams.set("view", "series");
+          else url.searchParams.delete("view");
+          url.hash = "";
+          if (url.href !== window.location.href) {
+            window.history.pushState(null, "", url);
+          }
+        });
       }}
     >
       <div className="archive-tools">
-        <Tabs.List aria-label="文章浏览方式" className="archive-tabs" activateOnFocus>
+        <Tabs.List
+          aria-label="文章浏览方式"
+          className="archive-tabs"
+          activateOnFocus
+        >
           <Tabs.Tab value="articles" className="archive-tab">
             <List size={16} aria-hidden="true" />
             全部文章 <span className="archive-tab-count">{articleCount}</span>

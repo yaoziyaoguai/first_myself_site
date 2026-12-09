@@ -61,45 +61,64 @@ body:has(.blog-agent-root) footer > .site-shell {
 .blog-agent-trigger-orb, .blog-agent-orb, .blog-agent-send-thinking {
   position: relative;
   display: block;
-  width: 1.5rem;
+  width: 1.55rem;
   aspect-ratio: 1;
   flex: none;
   overflow: hidden;
-  border: 1px solid var(--border-strong);
+  border: 1px solid color-mix(in srgb, var(--brand-ink) 55%, var(--border-strong));
   border-radius: 50%;
-  background: var(--foreground);
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--brand-ink) 26%, transparent) 0 28%, transparent 30%),
+    conic-gradient(
+      from var(--radar-angle, 0deg),
+      transparent 0deg 235deg,
+      color-mix(in srgb, var(--primary) 28%, transparent) 295deg,
+      var(--brand-ink) 354deg,
+      transparent 360deg
+    ),
+    var(--foreground);
+  box-shadow: inset 0 0 8px rgb(0 0 0 / 35%), 0 0 12px -3px color-mix(in srgb, var(--brand-ink) 45%, transparent);
   isolation: isolate;
 }
 .blog-agent-trigger-orb::before, .blog-agent-orb::before {
   content: "";
   position: absolute;
-  inset: 18%;
+  inset: 20%;
   z-index: 1;
-  border: 1px solid var(--background);
+  border: 1px dashed color-mix(in srgb, var(--background) 72%, transparent);
   border-radius: inherit;
 }
 .blog-agent-trigger-orb::after, .blog-agent-orb > span, .blog-agent-send-thinking > span {
   content: "";
   position: absolute;
-  inset: 46% 0 auto;
-  height: 2px;
-  background: var(--primary);
-  box-shadow: 0 0 8px 1px var(--primary);
-  transform: rotate(-13deg);
+  inset: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--signal-emerald, #10b981);
+  box-shadow: 0 0 8px 1px var(--signal-emerald, #10b981);
 }
-.blog-agent-trigger:hover .blog-agent-trigger-orb::after,
-.blog-agent-orb > span, .blog-agent-send-thinking > span {
-  animation: blog-agent-scan 1.8s var(--ease-spring) infinite alternate;
+@media (prefers-reduced-motion: no-preference) {
+  .blog-agent-trigger-orb {
+    animation: blog-agent-radar 4.8s linear infinite;
+  }
+  .blog-agent-trigger:hover .blog-agent-trigger-orb,
+  .blog-agent-orb,
+  .blog-agent-send-thinking {
+    animation: blog-agent-radar 1.5s linear infinite;
+  }
 }
-@keyframes blog-agent-scan {
-  from { transform: translateY(-0.4em) rotate(-13deg); }
-  to { transform: translateY(0.4em) rotate(-13deg); }
+@keyframes blog-agent-radar {
+  from { --radar-angle: 0deg; transform: rotate(0deg); }
+  to { --radar-angle: 360deg; transform: rotate(360deg); }
 }
+
 .blog-agent-backdrop {
   position: fixed;
   inset: 0;
   z-index: 59;
   background: var(--overlay);
+  backdrop-filter: blur(4px);
   transition: opacity 260ms var(--ease-drawer);
 }
 
@@ -116,7 +135,8 @@ body:has(.blog-agent-root) footer > .site-shell {
   overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--popover);
+  background: color-mix(in srgb, var(--popover) 96%, transparent);
+  backdrop-filter: blur(18px);
   box-shadow: var(--popover-shadow);
   transition: transform 340ms var(--ease-drawer), opacity 260ms var(--ease-drawer);
 }
@@ -256,6 +276,7 @@ body:has(.blog-agent-root) footer > .site-shell {
   color: var(--muted-foreground);
   font-size: 0.72rem;
   text-align: left;
+  transition: border-color 150ms ease, color 150ms ease;
 }
 
 .blog-agent-suggestions button:hover:not(:disabled) {
@@ -349,9 +370,13 @@ body:has(.blog-agent-root) footer > .site-shell {
   margin-inline-end: 0.5rem;
   border-radius: 50%;
   background: var(--primary);
-  animation: blog-agent-stage-pulse 2.6s ease-in-out infinite;
 }
-.blog-agent-thinking-copy li + li::before { animation-delay: 1.3s; }
+@media (prefers-reduced-motion: no-preference) {
+  .blog-agent-thinking-copy li::before {
+    animation: blog-agent-stage-pulse 2.6s ease-in-out infinite;
+  }
+  .blog-agent-thinking-copy li + li::before { animation-delay: 1.3s; }
+}
 @keyframes blog-agent-stage-pulse { 50% { opacity: 0.3; } }
 
 .blog-agent-status-muted {
@@ -455,6 +480,7 @@ body:has(.blog-agent-root) footer > .site-shell {
   color: var(--brand-ink);
   font-size: 0.76rem;
   text-align: left;
+  transition: border-color 150ms ease, color 150ms ease;
 }
 
 .blog-agent-citation a {
@@ -527,7 +553,6 @@ body:has(.blog-agent-root) footer > .site-shell {
 }
 
 .blog-agent-form textarea:focus-visible {
-  /* 焦点由整个输入区域的蓝色边界表达，避免内外两层描边。 */
   outline: none;
 }
 
@@ -628,7 +653,6 @@ body:has(.blog-agent-root) footer > .site-shell {
     margin-right: auto;
   }
 
-  /* 并排问答时优先保留正文宽度，章节导航退回折叠式，不在两侧挤压阅读区。 */
   .site-shell:has(.blog-agent-panel[data-open]) .reading-header,
   .site-shell:has(.blog-agent-panel[data-open]) .article-back {
     margin-left: 0;
@@ -653,9 +677,11 @@ body:has(.blog-agent-root) footer > .site-shell {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .blog-agent-panel, .blog-agent-backdrop, .blog-agent-trigger,
-  .site-shell:has(.blog-agent-root) > .article-page { transition: none; }
-  .blog-agent-trigger:hover .blog-agent-trigger-orb::after,
-  .blog-agent-orb > span, .blog-agent-send-thinking > span,
-  .blog-agent-thinking-copy li::before { animation: none; }
+  .blog-agent-panel,
+  .blog-agent-backdrop,
+  .blog-agent-trigger,
+  .site-shell:has(.blog-agent-root) > .article-page {
+    transition-property: opacity, background-color, border-color, color;
+    transition-duration: 140ms;
+  }
 }
