@@ -62,6 +62,16 @@ export function resolveDomainVisual(
 /**
  * 在支持 View Transitions API 且用户未开启减弱动态效果时，为页内筛选/Tab 切换提供平滑重排。
  */
+function ignoreSkippedViewTransition(error: unknown) {
+  if (
+    error instanceof DOMException &&
+    (error.name === "AbortError" || error.name === "InvalidStateError")
+  ) {
+    return;
+  }
+  throw error;
+}
+
 export function runSoftViewTransition(update: () => void): void {
   if (
     typeof document !== "undefined" &&
@@ -70,7 +80,13 @@ export function runSoftViewTransition(update: () => void): void {
     typeof window.matchMedia === "function" &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
-    document.startViewTransition(update);
+    const transition = document.startViewTransition(update);
+    if (transition && typeof transition.ready?.catch === "function") {
+      void transition.ready.catch(ignoreSkippedViewTransition);
+    }
+    if (transition && typeof transition.finished?.catch === "function") {
+      void transition.finished.catch(ignoreSkippedViewTransition);
+    }
     return;
   }
   update();

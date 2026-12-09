@@ -37,10 +37,25 @@ function resolveApertureCenter(origin?: ThemeToggleOrigin): {
   return { x: Math.max(24, width - 48), y: 30 };
 }
 
+let themeTransitionSeq = 0;
+
+function ignoreSkippedViewTransition(error: unknown) {
+  if (
+    error instanceof DOMException &&
+    (error.name === "AbortError" || error.name === "InvalidStateError")
+  ) {
+    return;
+  }
+  throw error;
+}
+
 export function toggleSiteTheme(origin?: ThemeToggleOrigin) {
   const root = document.documentElement;
   const dark = !root.classList.contains("dark");
+  let applied = false;
   const apply = () => {
+    if (applied) return;
+    applied = true;
     root.classList.toggle("dark", dark);
     try {
       localStorage.setItem("theme", dark ? "dark" : "light");
@@ -60,6 +75,7 @@ export function toggleSiteTheme(origin?: ThemeToggleOrigin) {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   if (typeof document.startViewTransition === "function" && !prefersReduced) {
+    const seq = ++themeTransitionSeq;
     const { x, y } = resolveApertureCenter(origin);
     const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
     const vh = typeof window !== "undefined" ? window.innerHeight : 800;
@@ -73,6 +89,8 @@ export function toggleSiteTheme(origin?: ThemeToggleOrigin) {
     root.dataset.themeTransition = "aperture";
 
     const cleanup = () => {
+      // 连点触发新过渡时，旧过渡被中止后绝不能清掉当前激活过渡的标记和圆心变量。
+      if (seq !== themeTransitionSeq) return;
       delete root.dataset.themeTransition;
       root.style.removeProperty("--vt-x");
       root.style.removeProperty("--vt-y");
@@ -81,6 +99,9 @@ export function toggleSiteTheme(origin?: ThemeToggleOrigin) {
 
     try {
       const transition = document.startViewTransition(apply);
+      if (transition && typeof transition.ready?.catch === "function") {
+        void transition.ready.catch(ignoreSkippedViewTransition);
+      }
       if (transition && typeof transition.finished?.then === "function") {
         void transition.finished.then(cleanup, cleanup);
       } else {
@@ -91,6 +112,7 @@ export function toggleSiteTheme(origin?: ThemeToggleOrigin) {
       apply();
     }
   } else {
+    themeTransitionSeq += 1;
     apply();
   }
 }

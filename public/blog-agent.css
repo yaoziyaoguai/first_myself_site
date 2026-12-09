@@ -109,8 +109,8 @@ body:has(.blog-agent-root) footer > .site-shell {
   }
 }
 @keyframes blog-agent-radar {
-  from { --radar-angle: 0deg; transform: rotate(0deg); }
-  to { --radar-angle: 360deg; transform: rotate(360deg); }
+  from { --radar-angle: 0deg; }
+  to { --radar-angle: 360deg; }
 }
 
 .blog-agent-backdrop {

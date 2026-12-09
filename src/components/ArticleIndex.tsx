@@ -9,10 +9,7 @@ import {
   updateArchiveQuery,
 } from "@/lib/archiveNavigation";
 import { matchesArticle, searchTerms } from "@/lib/articleDiscovery";
-import {
-  articleTitleTransitionName,
-  runSoftViewTransition,
-} from "@/lib/viewTransitions";
+import { articleTitleTransitionName } from "@/lib/viewTransitions";
 
 export type ArticleIndexEntry = {
   id: string;
@@ -64,12 +61,10 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
   }
 
   function selectTag(tag: string) {
-    runSoftViewTransition(() => {
-      updateArchiveQuery((params) => {
-        if (tags.includes(tag)) params.delete("tag", tag);
-        else params.append("tag", tag);
-        params.delete("page");
-      });
+    updateArchiveQuery((params) => {
+      if (tags.includes(tag)) params.delete("tag", tag);
+      else params.append("tag", tag);
+      params.delete("page");
     });
   }
 
@@ -85,11 +80,9 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
             type="button"
             aria-pressed={tags.length === 0}
             onClick={() =>
-              runSoftViewTransition(() => {
-                updateArchiveQuery((params) => {
-                  params.delete("tag");
-                  params.delete("page");
-                });
+              updateArchiveQuery((params) => {
+                params.delete("tag");
+                params.delete("page");
               })
             }
           >
@@ -176,11 +169,7 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
           className="text-link mt-5"
           type="button"
           onClick={() =>
-            runSoftViewTransition(() => {
-              updateArchiveQuery((params) =>
-                params.set("page", String(page + 1)),
-              );
-            })
+            updateArchiveQuery((params) => params.set("page", String(page + 1)))
           }
         >
           加载更多文章 →
@@ -193,12 +182,10 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
             className="text-link ml-3"
             type="button"
             onClick={() =>
-              runSoftViewTransition(() => {
-                updateArchiveQuery((params) => {
-                  params.delete("q");
-                  params.delete("tag");
-                  params.delete("page");
-                });
+              updateArchiveQuery((params) => {
+                params.delete("q");
+                params.delete("tag");
+                params.delete("page");
               })
             }
           >

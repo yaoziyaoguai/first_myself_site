@@ -12,6 +12,7 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
   const [progress, setProgress] = useState(0);
   const disclosure = useRef<HTMLDetailsElement>(null);
   const minimap = useRef<HTMLDivElement>(null);
+  const laser = useRef<HTMLSpanElement>(null);
   const currentIndex = Math.min(active, Math.max(0, sections.length - 1));
 
   useEffect(() => {
@@ -33,9 +34,9 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
         1,
         content.getBoundingClientRect().bottom + scrollY - window.innerHeight,
       );
-      setProgress(
-        Math.min(100, Math.max(0, Math.round((100 * scrollY) / travel))),
-      );
+      const ratio = Math.min(1, Math.max(0, scrollY / travel));
+      setProgress(Math.round(100 * ratio));
+      laser.current?.style.setProperty("--reading-progress", ratio.toFixed(4));
 
       if (scrollY <= 0 || scrollY >= travel) {
         dockHidden = false;
@@ -130,7 +131,7 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
         value={progress}
         aria-label="阅读进度"
       />
-      <span className="reading-progress-laser" aria-hidden="true" />
+      <span ref={laser} className="reading-progress-laser" aria-hidden="true" />
       {sections.length >= 3 && (
         <aside className="reading-nav">
           <nav aria-label="本文目录" className="reading-nav-desktop">

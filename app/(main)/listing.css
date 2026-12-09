@@ -287,13 +287,18 @@
   background-position: center;
   background-repeat: no-repeat;
   background-size: cover;
-  transform: translate3d(
-    calc(var(--stage-px, 0) * -7px),
-    calc(var(--stage-py, 0) * -5px),
-    0
-  );
-  transition: transform 260ms var(--ease-out-quint);
-  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-optical-plate {
+    transform: translate3d(
+      calc(var(--stage-px, 0) * -7px),
+      calc(var(--stage-py, 0) * -5px),
+      0
+    );
+    transition: transform 260ms var(--ease-out-quint);
+    will-change: transform;
+  }
 }
 
 .dark .hero-optical-plate {
@@ -320,21 +325,25 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* 全高伪元素承托顶部 1px 光束，通过 translate3d 保持 100% 合成层驱动，不触发主线程布局。 */
   .hero-optical-reticle::after {
     content: "";
     position: absolute;
-    inset-inline: 8%;
-    top: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand-ink) 62%, transparent), transparent);
+    inset: 0 8%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--brand-ink) 62%, transparent),
+      transparent
+    ) 0 0 / 100% 1px no-repeat;
     animation: hero-optical-scan 6.4s ease-in-out infinite;
   }
 }
 
 @keyframes hero-optical-scan {
-  0%, 100% { top: 14%; opacity: 0; }
+  0%, 100% { transform: translate3d(0, 14%, 0); opacity: 0; }
   18%, 82% { opacity: 0.85; }
-  50% { top: 86%; opacity: 0.95; }
+  50% { transform: translate3d(0, 86%, 0); opacity: 0.95; }
 }
 
 .home-directions {
@@ -485,8 +494,8 @@
 
 @keyframes scroll-dossier-reveal {
   from {
-    opacity: 0.35;
-    transform: translate3d(0, 18px, 0) scale(0.992);
+    opacity: 0.72;
+    transform: translate3d(0, 12px, 0) scale(0.994);
   }
   to {
     opacity: 1;
@@ -505,7 +514,7 @@
     .series-feature {
       animation: scroll-dossier-reveal linear both;
       animation-timeline: view();
-      animation-range: entry 0% cover 24%;
+      animation-range: entry 0% entry 60%;
     }
   }
 }

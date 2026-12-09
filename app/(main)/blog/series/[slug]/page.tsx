@@ -95,6 +95,7 @@ export default async function BlogSeriesPage({ params }: PageProps) {
           <div className="mt-6 flex flex-wrap items-center gap-4">
             {articles[0] ? (
               <Link
+                prefetch={false}
                 className="primary-link"
                 href={`/blog/${String(articles[0].slug)}`}
               >
@@ -135,6 +136,7 @@ export default async function BlogSeriesPage({ params }: PageProps) {
             return (
               <li key={article.id}>
                 <Link
+                  prefetch={false}
                   className="group article-row md:grid-cols-[7rem_minmax(0,1fr)_2rem]"
                   href={`/blog/${String(article.slug)}`}
                 >

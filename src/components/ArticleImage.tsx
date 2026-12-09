@@ -1,12 +1,12 @@
 "use client";
 
 import {
+  useEffect,
   useRef,
   useState,
   type ComponentPropsWithoutRef,
   type MouseEvent,
   type PointerEvent,
-  type WheelEvent,
 } from "react";
 import { Maximize2, X } from "lucide-react";
 
@@ -40,14 +40,22 @@ export function ArticleImage({
     setZoomIndex((current) => (current > 0 ? 0 : 1));
   };
 
-  const onWheel = (event: WheelEvent<HTMLDivElement>) => {
-    if (!event.ctrlKey && !event.metaKey) return;
-    event.preventDefault();
-    setZoomIndex((current) => {
-      if (event.deltaY < 0) return Math.min(ZOOM_STEPS.length - 1, current + 1);
-      return Math.max(0, current - 1);
-    });
-  };
+  // React 19 默认以 passive 绑定 onWheel，需用原生非 passive 监听拦截 Ctrl/触控板捏合缩放。
+  useEffect(() => {
+    if (!open) return;
+    const el = viewport.current;
+    if (!el) return;
+    const handleWheel = (event: globalThis.WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      setZoomIndex((current) => {
+        if (event.deltaY < 0) return Math.min(ZOOM_STEPS.length - 1, current + 1);
+        return Math.max(0, current - 1);
+      });
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [open]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (!zoomed || event.button !== 0 || !viewport.current) return;
@@ -114,7 +122,7 @@ export function ArticleImage({
       >
         <div className="article-image-tools">
           <span className="article-image-caption-bar">
-            {alt || "OPTICAL INSPECTION"}
+            {alt || "图片预览"}
           </span>
           <div className="article-image-actions">
             <span className="article-image-scale-badge" aria-hidden="true">
@@ -149,7 +157,6 @@ export function ArticleImage({
                 } as React.CSSProperties)
               : undefined
           }
-          onWheel={onWheel}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={stopDragging}

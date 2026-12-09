@@ -109,4 +109,50 @@ describe("toggleSiteTheme optical aperture transition", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(document.documentElement.dataset.themeTransition).toBeUndefined();
   });
+
+  it("ignores stale cleanup when a second transition aborts the first mid-flight", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    let resolveSecond!: () => void;
+    const firstFinished = new Promise<void>((_, reject) => {
+      rejectFirst = reject;
+    });
+    const secondFinished = new Promise<void>((resolve) => {
+      resolveSecond = resolve;
+    });
+
+    let call = 0;
+    const startSpy = vi.fn((cb: () => void) => {
+      call += 1;
+      cb();
+      return {
+        ready: call === 1 ? firstFinished : secondFinished,
+        finished: call === 1 ? firstFinished : secondFinished,
+      };
+    });
+
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      writable: true,
+      value: startSpy,
+    });
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+
+    toggleSiteTheme({ clientX: 1000, clientY: 24 });
+    toggleSiteTheme({ clientX: 960, clientY: 32 });
+
+    // 旧过渡在第二段动画进行期间被中止
+    rejectFirst(new DOMException("Transition was skipped", "AbortError"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(document.documentElement.dataset.themeTransition).toBe("aperture");
+    expect(document.documentElement.style.getPropertyValue("--vt-x")).toBe("960px");
+
+    resolveSecond();
+    await secondFinished;
+    await Promise.resolve();
+
+    expect(document.documentElement.dataset.themeTransition).toBeUndefined();
+    expect(document.documentElement.style.getPropertyValue("--vt-x")).toBe("");
+  });
 });

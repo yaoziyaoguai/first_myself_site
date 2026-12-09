@@ -585,7 +585,7 @@ h1, h2, h3 {
   vertical-align: 0.3em;
 }
 
-/* ── 阅读进度光学导轨（支持 CSS Scroll-Driven 120fps 合成器直驱） ─── */
+/* ── 阅读进度光学导轨（与 #article-content 进度 100% 同步，纯合成层 scaleX） ─── */
 .reading-progress {
   position: fixed;
   z-index: 51;
@@ -596,46 +596,21 @@ h1, h2, h3 {
   border: 0;
   background: transparent;
   color: var(--brand-ink);
+  opacity: 0;
   pointer-events: none;
 }
 
-.reading-progress::-webkit-progress-bar { background: transparent; }
-.reading-progress::-webkit-progress-value {
-  background: linear-gradient(90deg, var(--primary), var(--brand-ink));
-  box-shadow: 0 0 8px color-mix(in srgb, var(--brand-ink) 65%, transparent);
-}
-.reading-progress::-moz-progress-bar {
-  background: linear-gradient(90deg, var(--primary), var(--brand-ink));
-}
-
 .reading-progress-laser {
-  display: none;
-}
-
-@supports (animation-timeline: scroll(root)) {
-  @media (prefers-reduced-motion: no-preference) {
-    .reading-progress {
-      opacity: 0;
-    }
-    .reading-progress-laser {
-      position: fixed;
-      z-index: 51;
-      inset: var(--nav-height) 0 auto;
-      display: block;
-      height: 2px;
-      background: linear-gradient(90deg, var(--primary), var(--brand-ink) 88%, #38bdf8);
-      box-shadow: 0 0 10px color-mix(in srgb, var(--brand-ink) 70%, transparent);
-      transform-origin: 0 50%;
-      transform: scaleX(0);
-      animation: reading-laser-grow linear both;
-      animation-timeline: scroll(root);
-      pointer-events: none;
-    }
-  }
-}
-@keyframes reading-laser-grow {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
+  position: fixed;
+  z-index: 51;
+  inset: var(--nav-height) 0 auto;
+  display: block;
+  height: 2px;
+  background: linear-gradient(90deg, var(--primary), var(--brand-ink) 88%, #38bdf8);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--brand-ink) 70%, transparent);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--reading-progress, 0));
+  pointer-events: none;
 }
 
 .reading-nav-minimap { position: relative; border-inline-start: 1px solid var(--border); }
@@ -770,6 +745,9 @@ h1, h2, h3 {
     transform: scale(1.012);
     border-color: var(--border-strong);
   }
+  .article-image-trigger:hover .article-image-expand {
+    transform: scale(1.06);
+  }
 }
 .article-image-trigger .article-image-expand {
   position: absolute;
@@ -786,7 +764,6 @@ h1, h2, h3 {
   transition: transform 200ms var(--ease-spring), background-color 150ms ease;
 }
 .article-image-trigger:hover .article-image-expand {
-  transform: scale(1.06);
   background: var(--card);
 }
 .prose .article-image-trigger img { margin: 0; }
@@ -1246,6 +1223,11 @@ h1, h2, h3 {
 ::view-transition-group(*) {
   animation-duration: 320ms;
   animation-timing-function: var(--ease-out-expo);
+}
+
+/* 明暗光圈切换期间临时屏蔽子元素命名过渡，避免文章标题浮在光圈剪裁层上方提前切换。 */
+html[data-theme-transition="aperture"] * {
+  view-transition-name: none !important;
 }
 
 @media (prefers-reduced-motion: no-preference) {

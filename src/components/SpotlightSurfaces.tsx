@@ -38,19 +38,38 @@ export function SpotlightSurfaces({
 
       const { x, y, active } = pointerRef.current;
       const cards = root.querySelectorAll<HTMLElement>(".spotlight-card");
+      const stage = root.querySelector<HTMLElement>(".hero-optical-stage");
 
-      for (const card of cards) {
-        if (!active) {
-          card.style.setProperty("--spot-opacity", "0");
-          continue;
+      if (!active) {
+        for (const card of cards) {
+          if (card.style.getPropertyValue("--spot-opacity") !== "0") {
+            card.style.setProperty("--spot-opacity", "0");
+          }
         }
-        const bounds = card.getBoundingClientRect();
+        if (stage) {
+          stage.style.setProperty("--stage-px", "0");
+          stage.style.setProperty("--stage-py", "0");
+        }
+        return;
+      }
+
+      // 阶段 1：集中读取所有卡片与光学主舞台几何边界，避免读写交错触发强制回流。
+      const cardMeasurements: { card: HTMLElement; bounds: DOMRect }[] = [];
+      for (const card of cards) {
+        cardMeasurements.push({ card, bounds: card.getBoundingClientRect() });
+      }
+      const stageRect = stage ? stage.getBoundingClientRect() : null;
+
+      // 阶段 2：集中写入 CSS 自定义属性，跳过已归零的远距卡片写入。
+      for (const { card, bounds } of cardMeasurements) {
         const dx = Math.max(bounds.left - x, 0, x - bounds.right);
         const dy = Math.max(bounds.top - y, 0, y - bounds.bottom);
         const distance = Math.hypot(dx, dy);
 
         if (distance > PROXIMITY_RADIUS_PX) {
-          card.style.setProperty("--spot-opacity", "0");
+          if (card.style.getPropertyValue("--spot-opacity") !== "0") {
+            card.style.setProperty("--spot-opacity", "0");
+          }
           continue;
         }
 
@@ -63,26 +82,17 @@ export function SpotlightSurfaces({
         card.style.setProperty("--spot-opacity", String(intensity));
       }
 
-      const stage = root.querySelector<HTMLElement>(".hero-optical-stage");
-      if (stage) {
-        if (!active) {
-          stage.style.setProperty("--stage-px", "0");
-          stage.style.setProperty("--stage-py", "0");
-        } else {
-          const rect = stage.getBoundingClientRect();
-          if (rect.width > 0 && rect.height > 0) {
-            const nx = Math.max(
-              -1,
-              Math.min(1, ((x - rect.left) / rect.width - 0.5) * 2),
-            );
-            const ny = Math.max(
-              -1,
-              Math.min(1, ((y - rect.top) / rect.height - 0.5) * 2),
-            );
-            stage.style.setProperty("--stage-px", nx.toFixed(3));
-            stage.style.setProperty("--stage-py", ny.toFixed(3));
-          }
-        }
+      if (stage && stageRect && stageRect.width > 0 && stageRect.height > 0) {
+        const nx = Math.max(
+          -1,
+          Math.min(1, ((x - stageRect.left) / stageRect.width - 0.5) * 2),
+        );
+        const ny = Math.max(
+          -1,
+          Math.min(1, ((y - stageRect.top) / stageRect.height - 0.5) * 2),
+        );
+        stage.style.setProperty("--stage-px", nx.toFixed(3));
+        stage.style.setProperty("--stage-py", ny.toFixed(3));
       }
     });
   };
