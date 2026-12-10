@@ -10,6 +10,29 @@ async function renderArticle(markdown: string, title?: string) {
 describe("MarkdownArticle", () => {
   beforeAll(() => vi.stubGlobal("Blob", Blob));
   afterAll(() => vi.unstubAllGlobals());
+  it("uses the dimensions of each linked CMS image, including after metadata changes", async () => {
+    const origin = "https://wangjinkun333.me";
+    const markdown = [
+      "![封面](/api/media/file/cover.jpg)",
+      "![正文配图](/api/media/file/chart.jpg)",
+      "![外站配图](https://example.org/api/media/file/chart.jpg)",
+    ].join("\n\n");
+    vi.stubEnv("NEXT_PUBLIC_SERVER_URL", origin);
+    try {
+      const cover = { url: origin + "/api/media/file/cover.jpg", width: 1536, height: 1024 };
+      const chart = { url: origin + "/api/media/file/chart.jpg", width: 1197, height: 1314 };
+      const { rerender } = render(await MarkdownArticle({ markdown, images: [cover, chart] }));
+      expect(screen.getByAltText("封面")).toHaveAttribute("width", "1536");
+      expect(screen.getByAltText("正文配图")).toHaveAttribute("height", "1314");
+      expect(screen.getByAltText("正文配图")).toHaveAttribute("loading", "lazy");
+      expect(screen.getByAltText("外站配图")).not.toHaveAttribute("width");
+      rerender(await MarkdownArticle({ markdown, images: [cover, { ...chart, width: 600, height: 720 }] }));
+      expect(screen.getByAltText("正文配图")).toHaveAttribute("height", "720");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("does not repeat the CMS title when the first Markdown H1 matches it", async () => {
     const title = "Langfuse v4 海量数据接入与 UI 降级方案";
     await renderArticle(`# ${title}\n\n正文内容\n\n# 后续一级标题`, title);

@@ -1,7 +1,8 @@
 import type { Element, ElementContent, Root, Text } from "hast";
 import { visit } from "unist-util-visit";
+import { SITE_URL } from "@/content/siteDefaults";
 
-export type ArticleCover = { url: string; width?: number; height?: number };
+export type ArticleImageMetadata = { url: string; width?: number; height?: number };
 
 export type CalloutKind = "note" | "tip" | "important" | "warning" | "caution";
 
@@ -217,8 +218,11 @@ function decorateCalloutBlockquote(blockquote: Element): void {
 
 export function decorateArticleStructure(
   tree: Root,
-  cover?: ArticleCover,
+  images: readonly ArticleImageMetadata[] = [],
 ): CodeFenceDecoration[] {
+  const origin = new URL(process.env.NEXT_PUBLIC_SERVER_URL ?? SITE_URL).origin;
+  const imageKey = (src: string) => src.startsWith(origin + "/") ? src.slice(origin.length) : src;
+  const mediaByUrl = new Map(images.map((image) => [imageKey(image.url), image]));
   let firstImage = true;
   const fences: CodeFenceDecoration[] = [];
 
@@ -231,9 +235,11 @@ export function decorateArticleStructure(
     if (node.tagName === "img") {
       node.properties.loading = firstImage ? "eager" : "lazy";
       node.properties.decoding = "async";
-      if (cover && cover.url === node.properties.src) {
-        node.properties.width = cover.width;
-        node.properties.height = cover.height;
+      const src = node.properties.src;
+      const image = typeof src === "string" ? mediaByUrl.get(imageKey(src)) : undefined;
+      if (image?.width && image.height) {
+        node.properties.width = image.width;
+        node.properties.height = image.height;
       }
       firstImage = false;
       return;

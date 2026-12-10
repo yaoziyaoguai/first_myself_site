@@ -106,6 +106,7 @@ export function CommentForm({
     >
       <div className="annotation-deck__canvas">
         <textarea
+          name="content"
           value={content}
           onChange={handleContentChange}
           onCompositionStart={() => {
@@ -145,6 +146,7 @@ export function CommentForm({
             <input
               type="text"
               id={nameId}
+              name="authorName"
               value={authorName}
               onChange={(e) => setAuthorName(e.target.value)}
               placeholder="匿名用户"
@@ -161,6 +163,7 @@ export function CommentForm({
               <input
                 type="email"
                 id={emailId}
+                name="authorEmail"
                 value={authorEmail}
                 onChange={(e) => setAuthorEmail(e.target.value)}
                 placeholder="your@email.com"

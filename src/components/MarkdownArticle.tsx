@@ -7,7 +7,7 @@ import { CopyCodeButton } from "@/components/CopyCodeButton";
 import { HeadingLink } from "@/components/HeadingLink";
 import { InteractiveHtmlEmbed } from "@/components/InteractiveHtmlEmbed";
 import { prepareArticlePresentation } from "@/lib/articlePresentation";
-import type { ArticleCover } from "@/lib/articleStructure";
+import type { ArticleImageMetadata } from "@/lib/articleStructure";
 import {
   INTERACTIVE_EMBED_PREFIX,
   markerFromElementProps,
@@ -51,12 +51,12 @@ function shouldCacheRenderedJsx(): boolean {
 
 function buildTreeCacheKey(
   markdown: string,
-  title?: string,
-  cover?: ArticleCover,
+  title: string | undefined,
+  images: readonly ArticleImageMetadata[],
 ): string {
   // V8 对模板拼接长串采用 O(1) ConsString 绳索结构（不复制正文内存），
   // 既消除每次热请求对数十 KB 文本做 OpenSSL SHA-256 的开销，又具备零哈希碰撞确定性。
-  return `${title ?? ""}\0${cover?.url ?? ""}\0${cover?.width ?? ""}x${cover?.height ?? ""}\0${markdown}`;
+  return `${title ?? ""}\0${JSON.stringify(images)}\0${markdown}`;
 }
 
 function getCachedEntry(key: string): CachedTreeEntry | undefined {
@@ -194,18 +194,18 @@ function ArticleInteractiveHtmlEmbed(props: Record<string, unknown>) {
 export async function MarkdownArticle({
   markdown,
   title,
-  cover,
+  images = [],
   blogId,
   interactiveMode = "view",
 }: {
   markdown: string;
   title?: string;
-  cover?: ArticleCover;
+  images?: readonly ArticleImageMetadata[];
   blogId?: string | number | null;
   interactiveMode?: "view" | "preview";
 }) {
   const cacheable = markdown.length <= MAX_SINGLE_ARTICLE_MARKDOWN_CHARS;
-  const cacheKey = cacheable ? buildTreeCacheKey(markdown, title, cover) : null;
+  const cacheKey = cacheable ? buildTreeCacheKey(markdown, title, images) : null;
 
   const cached = cacheKey ? getCachedEntry(cacheKey) : undefined;
   if (cached) {
@@ -219,7 +219,7 @@ export async function MarkdownArticle({
   }
 
   const baseTree = parseMarkdown(markdown, title);
-  await prepareArticlePresentation(baseTree, cover);
+  await prepareArticlePresentation(baseTree, images);
   const hasEmbed = hasInteractiveEmbed(baseTree);
 
   if (!hasEmbed && shouldCacheRenderedJsx()) {

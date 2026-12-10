@@ -68,9 +68,15 @@ export async function Footer() {
               {link.label} ↗
             </Link>
           ))}
-          <Link className="footer-link" href="/rss.xml" prefetch={false}>
+          <a
+            className="footer-link"
+            href="/rss.xml"
+            type="application/rss+xml"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             RSS
-          </Link>
+          </a>
           <span className="colophon-kbd-hint" aria-hidden="true">
             ⌘K 速查
           </span>

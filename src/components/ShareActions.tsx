@@ -85,7 +85,13 @@ export function ShareActions({ url, title, summary, children }: ShareActionsProp
       <a className="reader-action" href={`https://twitter.com/intent/tweet?${share}`} target="_blank" rel="noopener noreferrer">
         分享到 X
       </a>
-      <a className="reader-action gap-1.5" href="/rss.xml">
+      <a
+        className="reader-action gap-1.5"
+        href="/rss.xml"
+        type="application/rss+xml"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
         <Rss size={13} aria-hidden="true" />
         <span>RSS</span>
       </a>
