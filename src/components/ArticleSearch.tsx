@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { updateArchiveQuery } from "@/lib/archiveNavigation";
-import { runSoftViewTransition } from "@/lib/viewTransitions";
 
 export function ArticleSearch() {
   const searchParams = useSearchParams();
@@ -22,11 +21,9 @@ export function ArticleSearch() {
   }, []);
 
   const clearQuery = () => {
-    runSoftViewTransition(() => {
-      updateArchiveQuery((params) => {
-        params.delete("page");
-        params.delete("q");
-      });
+    updateArchiveQuery((params) => {
+      params.delete("page");
+      params.delete("q");
     });
     inputRef.current?.focus();
   };

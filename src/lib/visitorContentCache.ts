@@ -1,33 +1,28 @@
 import { cache } from "react";
+import type { MetadataRoute } from "next";
 import type { GlobalAfterChangeHook, PaginatedDocs, SelectType } from "payload";
 import { buildBlogFrontendWhere } from "@/lib/blogVisibility";
+import {
+  buildSitemapEntries,
+  renderRssFeed,
+  type DiscoveryPost,
+} from "@/lib/discovery";
 
 /**
  * 访客视角的内容查询缓存。
  *
- * 前台三个核心页面（首页/列表/文章详情）每次请求都全量渲染并查库；
- * 本文件把「未登录访客」的查询结果放进 Next 数据缓存，用 `content` tag 失效，
- * 60 秒 revalidate 兜底（防钩子遗漏造成长期陈旧）。
+ * 前台核心页面与公开订阅路由（首页/列表/文章详情/RSS/Sitemap）统一走共享访客数据缓存，
+ * 用 `content` tag 失效，60 秒 revalidate 兜底（防钩子遗漏造成长期陈旧）。
  *
  * 安全边界：任何登录态（admin/editor/普通用户）都绕过缓存直接查库——
- * private 文章与草稿永远不会进入共享缓存；未登录查询固定使用访客 where。
- * 后台编辑者自己预览时走直查，看到的永远是最新内容。
+ * private 文章与草稿永远不会进入共享缓存；未登录查询固定使用访客 where + overrideAccess: false。
  *
  * 实现注（两条惰性加载边界，勿改回静态引入）：
- * 1. `next/cache`：集合/全局配置文件会 import 本模块，而 Payload CLI
- *    （`payload run`）在纯 node 环境加载真实配置做冒烟——静态引入会把
- *    Next 服务端内部拖进非 Next 运行时导致挂起。
- * 2. `@/lib/payload`：本模块被集合配置（Blog.ts 等）引用，若静态引入
- *    `@/lib/payload`（它引 @payload-config）会形成求值期循环：
- *    payload.config → Blog → 本模块 → @/lib/payload → payload.config（partial），
- *    使 config.collections 里出现 undefined，在 CI 的测试导入顺序下必炸。
- *    函数体内动态 import 只在首次调用时解析，此时模块图已完整，
- *    且 vitest 对 "@/lib/payload" 的 mock 对动态 import 同样生效。
+ * 1. `next/cache`：集合/全局配置文件会 import 本模块，而 Payload CLI 在纯 node 环境加载配置。
+ * 2. `@/lib/payload`：避免与集合配置形成求值期循环。
  */
 
 async function getPayloadInstance() {
-  // 动态引入保持两个性质：不与集合配置形成求值期循环；vitest 对
-  // "@/lib/payload" 的模块 mock 对动态 import 同样生效（BlogPage 等测试依赖此缝）
   const { getPayloadAPI } = await import("@/lib/payload");
   return getPayloadAPI();
 }
@@ -35,20 +30,15 @@ async function getPayloadInstance() {
 const CACHE_TAG = "content";
 const REVALIDATE_SECONDS = 60;
 
-// vitest/jsdom 环境没有 Next 的 incrementalCache，unstable_cache 会抛不变量错误；
-// 测试环境直接走直查（各 *ForViewer 入口统一在此分流）
 const BYPASS_CACHE = !!process.env.VITEST;
 
 export function revalidateVisitorContent() {
   return import("next/cache").then(({ revalidateTag }) =>
-    // Next 16 的 revalidateTag 第二参为失效档案，{ expire: 0 } 立即过期
     revalidateTag(CACHE_TAG, { expire: 0 }),
   );
 }
 
-// 与 buildBlogFrontendWhere 的 viewer 形参保持同一类型，避免手写结构类型产生偏差
 export const revalidateVisitorGlobal: GlobalAfterChangeHook = async ({ doc, req }) => {
-  // 启动回填和命令行 seed 使用 Local API，没有 Next 请求上下文。
   if (req.payloadAPI !== "local") await revalidateVisitorContent();
   return doc;
 };
@@ -133,7 +123,10 @@ function visitorQuery<Args extends unknown[], Result>(
 const findBlogPostsCached = visitorQuery("blog-posts-visitor", (opts: ListOpts) =>
   findBlogPostsDirect(opts),
 );
-const findBlogPostBySlugCached = visitorQuery("blog-post-by-slug-visitor", findBlogPostBySlugDirect);
+const findBlogPostBySlugCached = visitorQuery(
+  "blog-post-by-slug-visitor",
+  findBlogPostBySlugDirect,
+);
 
 type PublicGlobal = "home" | "site-settings" | "about" | "contact";
 function publicGlobal<Slug extends PublicGlobal>(slug: Slug) {
@@ -142,7 +135,7 @@ function publicGlobal<Slug extends PublicGlobal>(slug: Slug) {
     return payload.findGlobal({ slug });
   };
   const cached = visitorQuery(`global-visitor-${slug}`, direct);
-  return cache((viewer: MaybeViewer) => viewer || BYPASS_CACHE ? direct() : cached());
+  return cache((viewer: MaybeViewer) => (viewer || BYPASS_CACHE ? direct() : cached()));
 }
 
 async function findProjectsDirect(limit: number) {
@@ -166,15 +159,87 @@ const findPublishedSeriesCached = visitorQuery(
   findPublishedSeriesDirect,
 );
 
+async function buildRssFeedXmlDirect(): Promise<string> {
+  const payload = await getPayloadInstance();
+  const result = await payload.find({
+    collection: "blog",
+    ...(!BYPASS_CACHE ? { overrideAccess: false } : {}),
+    where: buildBlogFrontendWhere(null),
+    sort: "-publishedDate",
+    limit: 100,
+    depth: 0,
+    select: {
+      title: true,
+      slug: true,
+      excerpt: true,
+      tags: true,
+      contentMarkdown: true,
+      publishedDate: true,
+      status: true,
+      visibility: true,
+    },
+  });
+  return renderRssFeed(result.docs as unknown as DiscoveryPost[]);
+}
+const buildRssFeedXmlCached = visitorQuery(
+  "rss-feed-xml-visitor",
+  buildRssFeedXmlDirect,
+);
+
+async function buildSitemapEntriesDirect(): Promise<MetadataRoute.Sitemap> {
+  const payload = await getPayloadInstance();
+  const [result, series] = await Promise.all([
+    payload.find({
+      collection: "blog",
+      ...(!BYPASS_CACHE ? { overrideAccess: false } : {}),
+      where: buildBlogFrontendWhere(null),
+      sort: "-publishedDate",
+      limit: 1000,
+      depth: 0,
+      select: {
+        slug: true,
+        publishedDate: true,
+        updatedAt: true,
+        status: true,
+        visibility: true,
+      },
+    }),
+    payload.find({
+      collection: "blog-series",
+      where: { status: { equals: "published" } },
+      sort: "sortOrder",
+      limit: 100,
+      depth: 0,
+      select: {
+        slug: true,
+        status: true,
+        updatedAt: true,
+      },
+    }),
+  ]);
+  return buildSitemapEntries(
+    result.docs as unknown as DiscoveryPost[],
+    series.docs,
+  );
+}
+const buildSitemapEntriesCached = visitorQuery(
+  "sitemap-entries-visitor",
+  buildSitemapEntriesDirect,
+);
+
 export function findBlogPostsForViewer(viewer: MaybeViewer, opts: ListOpts) {
-  return viewer || BYPASS_CACHE ? findBlogPostsDirect(opts, viewer) : findBlogPostsCached(opts);
+  return viewer || BYPASS_CACHE
+    ? findBlogPostsDirect(opts, viewer)
+    : findBlogPostsCached(opts);
 }
 
 export function findArticleIndexForViewer(viewer: MaybeViewer) {
-  return findBlogPostsForViewer(
-    viewer,
-    { sort: "-publishedDate", limit: 500, depth: 1, summary: true },
-  ) as Promise<PaginatedDocs<ArticleIndexRecord>>;
+  return findBlogPostsForViewer(viewer, {
+    sort: "-publishedDate",
+    limit: 500,
+    depth: 1,
+    summary: true,
+  }) as Promise<PaginatedDocs<ArticleIndexRecord>>;
 }
 
 /** 单篇文章查询：登录态直查，访客走缓存 */
@@ -201,5 +266,22 @@ export function findProjectsForViewer(viewer: MaybeViewer, limit = 4) {
 }
 
 export const findPublishedSeriesBySlug = cache((viewer: MaybeViewer, slug: string) =>
-  viewer || BYPASS_CACHE ? findPublishedSeriesDirect(slug) : findPublishedSeriesCached(slug),
+  viewer || BYPASS_CACHE
+    ? findPublishedSeriesDirect(slug)
+    : findPublishedSeriesCached(slug),
 );
+
+export function findRssFeedXmlForVisitor(): Promise<string> {
+  return BYPASS_CACHE ? buildRssFeedXmlDirect() : buildRssFeedXmlCached();
+}
+
+export async function findSitemapEntriesForVisitor(): Promise<MetadataRoute.Sitemap> {
+  const entries = await (BYPASS_CACHE
+    ? buildSitemapEntriesDirect()
+    : buildSitemapEntriesCached());
+  // unstable_cache JSON 反序列化会把 Date 转为 ISO 字符串，统一恢复为 Date 实例
+  return entries.map((entry) => ({
+    ...entry,
+    ...(entry.lastModified ? { lastModified: new Date(entry.lastModified) } : {}),
+  }));
+}

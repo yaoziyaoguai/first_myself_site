@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { CommentItem } from "./CommentItem";
 import { CommentForm } from "./CommentForm";
 import { Button } from "./ui/button";
@@ -13,11 +13,18 @@ import {
   type Comment,
 } from "@/lib/comments";
 
+export interface InitialCommentsData {
+  docs: Comment[];
+  totalDocs: number;
+  totalPages: number;
+}
+
 interface CommentSectionProps {
   targetId: string;
   targetType: "blog" | "project";
   className?: string;
   initialIsAdmin: boolean;
+  initialData?: InitialCommentsData;
 }
 
 export function CommentSection({
@@ -25,17 +32,32 @@ export function CommentSection({
   targetType,
   className,
   initialIsAdmin,
+  initialData,
 }: CommentSectionProps) {
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [comments, setComments] = useState<Comment[]>(
+    () => initialData?.docs ?? [],
+  );
+  const [loading, setLoading] = useState(() => initialData === undefined);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [totalCount, setTotalCount] = useState(0);
+  const [hasMore, setHasMore] = useState(
+    () => (initialData ? initialData.totalPages > 1 : false),
+  );
+  const [totalCount, setTotalCount] = useState(
+    () => initialData?.totalDocs ?? 0,
+  );
+  const seededFirstPageKey = useRef(
+    initialData !== undefined ? `${targetType}:${targetId}` : null,
+  );
 
-  // 加载评论，并在目标切换或组件卸载时忽略过期响应。
+  // 若服务端已直出第 1 页评论，直接跳过首屏 GET /api/comments 瀑布请求，仅在翻页或未预注入时客户端拉取。
   useEffect(() => {
+    const currentKey = `${targetType}:${targetId}`;
+    if (page === 1 && seededFirstPageKey.current === currentKey) {
+      return;
+    }
+
     let cancelled = false;
 
     async function loadComments() {
@@ -44,9 +66,7 @@ export function CommentSection({
         if (cancelled) return;
 
         setComments((previous) =>
-          page === 1
-            ? result.docs
-            : [...previous, ...result.docs]
+          page === 1 ? result.docs : [...previous, ...result.docs],
         );
         setTotalCount(result.totalDocs);
         setHasMore(result.totalPages > page);
@@ -67,11 +87,10 @@ export function CommentSection({
     };
   }, [targetId, targetType, page]);
 
-  // 处理新评论提交
   const handleSubmitComment = async (
     content: string,
     authorName: string,
-    authorEmail: string
+    authorEmail: string,
   ) => {
     setSubmitting(true);
     try {
@@ -83,7 +102,6 @@ export function CommentSection({
         authorEmail,
       });
 
-      // 添加到列表顶部
       setComments((prev) => [{ ...newComment, replies: [] }, ...prev]);
       setTotalCount((prev) => prev + 1);
     } catch (err) {
@@ -94,8 +112,11 @@ export function CommentSection({
     }
   };
 
-  // 处理回复
-  const handleReply = async (parentId: string, content: string, authorName: string) => {
+  const handleReply = async (
+    parentId: string,
+    content: string,
+    authorName: string,
+  ) => {
     setSubmitting(true);
     try {
       const newReply = await createComment({
@@ -106,7 +127,6 @@ export function CommentSection({
         authorName,
       });
 
-      // 更新父评论的 replies
       setComments((prev) => updateCommentReplies(prev, parentId, newReply));
     } catch (err) {
       console.error("Failed to create reply:", err);
@@ -116,7 +136,6 @@ export function CommentSection({
     }
   };
 
-  // 处理删除
   const handleDelete = async (commentId: string) => {
     await softDeleteComment(commentId);
     setComments((prev) => removeComment(prev, commentId));
@@ -125,20 +144,18 @@ export function CommentSection({
     }
   };
 
-  // 加载更多评论
   const handleLoadMore = () => {
     setLoading(true);
     setError(null);
     setPage((prev) => prev + 1);
   };
 
-  // 辅助函数：更新嵌套回复
   const updateCommentReplies = (
-    comments: Comment[],
+    items: Comment[],
     parentId: string,
-    newReply: Comment
-  ): Comment[] => {
-    return comments.map((comment) => {
+    newReply: Comment,
+  ): Comment[] =>
+    items.map((comment) => {
       if (comment.id === parentId) {
         return {
           ...comment,
@@ -153,7 +170,6 @@ export function CommentSection({
       }
       return comment;
     });
-  };
 
   const removeComment = (items: Comment[], commentId: string): Comment[] =>
     items
@@ -171,7 +187,9 @@ export function CommentSection({
         <h2 className="text-2xl font-semibold tracking-[-0.035em]">
           讨论与交流
           {totalCount > 0 && (
-            <span className="ml-2 font-mono text-sm text-muted-foreground">({totalCount})</span>
+            <span className="ml-2 font-mono text-sm text-muted-foreground">
+              ({totalCount})
+            </span>
           )}
         </h2>
         <span className="hidden font-mono text-[0.66rem] uppercase tracking-[0.14em] text-muted-foreground sm:inline">
@@ -180,28 +198,22 @@ export function CommentSection({
       </div>
 
       <div className="annotation-shell">
-        <CommentForm
-          onSubmit={handleSubmitComment}
-          isSubmitting={submitting}
-        />
+        <CommentForm onSubmit={handleSubmitComment} isSubmitting={submitting} />
       </div>
 
-      {/* 错误提示 */}
       {error && (
-        <div className="flex items-center gap-2 text-destructive bg-destructive/10 px-4 py-3 rounded-md">
-          <AlertCircle className="w-4 h-4" />
+        <div className="flex items-center gap-2 rounded-md bg-destructive/10 px-4 py-3 text-destructive">
+          <AlertCircle className="h-4 w-4" />
           <span className="text-sm">{error}</span>
         </div>
       )}
 
-      {/* 加载状态 */}
       {loading && page === 1 && (
         <div className="flex items-center justify-center py-8">
-          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       )}
 
-      {/* 评论列表 */}
       {!loading && !error && comments.length === 0 ? (
         <p className="py-5 text-sm leading-7 text-muted-foreground">
           读完有任何不同看法、实践补充或疑问，欢迎留下你的笔记。
@@ -220,17 +232,12 @@ export function CommentSection({
         </div>
       )}
 
-      {/* 加载更多 */}
       {hasMore && (
         <div className="flex justify-center pt-4">
-          <Button
-            variant="outline"
-            onClick={handleLoadMore}
-            disabled={loading}
-          >
+          <Button variant="outline" onClick={handleLoadMore} disabled={loading}>
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 加载中...
               </>
             ) : (

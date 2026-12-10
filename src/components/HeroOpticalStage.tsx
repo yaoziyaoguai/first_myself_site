@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Direction } from "@/content/siteDefaults";
 import {
   resolveDomainVisual,
@@ -37,6 +37,12 @@ const CHANNEL_HUD: Record<
   },
 };
 
+function formatVernierCoord(axis: string, value: number): string {
+  const mm = value * 12.5;
+  const sign = mm >= 0 ? "+" : "-";
+  return `${axis}${sign}${Math.abs(mm).toFixed(1).padStart(4, "0")}`;
+}
+
 export function HeroOpticalStage({
   directions,
 }: {
@@ -44,19 +50,80 @@ export function HeroOpticalStage({
 }) {
   const [hovered, setHovered] = useState<DomainVisualKind | null>(null);
   const [pinned, setPinned] = useState<DomainVisualKind | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const readoutRef = useRef<HTMLSpanElement>(null);
+  const frameRef = useRef(0);
+  const pointerInsideRef = useRef(false);
+  const pointerPosRef = useRef({ x: 0, y: 0 });
 
   const activeChannel: OpticalChannel = hovered ?? pinned ?? "bench";
   const hud = CHANNEL_HUD[activeChannel];
 
+  useEffect(
+    () => () => {
+      if (frameRef.current !== 0) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = 0;
+      }
+    },
+    [],
+  );
+
+  // 当指针不在舞台内时，由本组件自身同步当前通道规格铭牌，避免跨组件 DOM 耦合
+  useEffect(() => {
+    if (!pointerInsideRef.current && readoutRef.current) {
+      readoutRef.current.textContent = hud.spec;
+    }
+  }, [hud.spec]);
+
+  const scheduleVernierReadout = () => {
+    if (frameRef.current !== 0) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0;
+      const stage = stageRef.current;
+      const readout = readoutRef.current;
+      if (!stage || !readout) return;
+
+      if (!pointerInsideRef.current) {
+        readout.textContent = CHANNEL_HUD[hovered ?? pinned ?? "bench"].spec;
+        return;
+      }
+
+      const rect = stage.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const { x, y } = pointerPosRef.current;
+      const nx = Math.max(-1, Math.min(1, ((x - rect.left) / rect.width - 0.5) * 2));
+      const ny = Math.max(-1, Math.min(1, ((y - rect.top) / rect.height - 0.5) * 2));
+      readout.textContent = `${formatVernierCoord("X", nx)} · ${formatVernierCoord("Y", -ny)}`;
+    });
+  };
+
+  const handleStagePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse") return;
+    pointerInsideRef.current = true;
+    pointerPosRef.current = { x: event.clientX, y: event.clientY };
+    scheduleVernierReadout();
+  };
+
+  const handleStagePointerLeave = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse") {
+      setHovered(null);
+      pointerInsideRef.current = false;
+      scheduleVernierReadout();
+    }
+  };
+
   return (
     <div
+      ref={stageRef}
       className="hero-optical-stage spotlight-card"
       data-channel={activeChannel}
-      onPointerLeave={() => setHovered(null)}
+      onPointerMove={handleStagePointerMove}
+      onPointerLeave={handleStagePointerLeave}
     >
       <div className="hero-optical-hud" aria-hidden="true">
         <span className="hero-optical-hud-dot">{hud.title}</span>
-        <span data-vernier-readout data-default-spec={hud.spec}>
+        <span ref={readoutRef} data-vernier-readout>
           {hud.spec}
         </span>
       </div>
@@ -83,20 +150,32 @@ export function HeroOpticalStage({
           const isActive = activeChannel === domain;
           const isPinned = pinned === domain;
           return (
-            <li
-              key={label}
-              data-active={isActive || undefined}
-              data-pinned={isPinned || undefined}
-              onPointerEnter={() => setHovered(domain)}
-              onClick={() =>
-                setPinned((current) => (current === domain ? null : domain))
-              }
-            >
-              <span aria-hidden="true">
-                {String(index + 1).padStart(2, "0")} /
-              </span>
-              <span>{researchLabels[label] ?? label}</span>
-              <i aria-hidden="true" />
+            <li key={label}>
+              <button
+                type="button"
+                className="home-direction-btn"
+                aria-pressed={isPinned}
+                data-active={isActive || undefined}
+                data-pinned={isPinned || undefined}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "mouse") {
+                    setHovered(domain);
+                  }
+                }}
+                onClick={() => {
+                  setPinned((current) => {
+                    const next = current === domain ? null : domain;
+                    if (next === null) setHovered(null);
+                    return next;
+                  });
+                }}
+              >
+                <span aria-hidden="true">
+                  {String(index + 1).padStart(2, "0")} /
+                </span>
+                <span>{researchLabels[label] ?? label}</span>
+                <i aria-hidden="true" />
+              </button>
             </li>
           );
         })}

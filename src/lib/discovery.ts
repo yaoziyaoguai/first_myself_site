@@ -228,6 +228,49 @@ export function buildSitemapEntries(
   return [...staticEntries, ...seriesEntries, ...postEntries];
 }
 
+function extractTopH2Headings(markdown: string, maxHeadings = 6): string[] {
+  const headings: string[] = [];
+  const lines = markdown.split(/\r?\n/);
+  let fenceChar = "";
+  let fenceLen = 0;
+
+  for (let i = 0; i < lines.length && headings.length < maxHeadings; i++) {
+    const line = lines[i]!;
+    const fenceMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1]!;
+      const ch = marker[0]!;
+      if (!fenceChar) {
+        fenceChar = ch;
+        fenceLen = marker.length;
+        continue;
+      }
+      if (
+        ch === fenceChar &&
+        marker.length >= fenceLen &&
+        /^[ \t]*$/.test(line.slice(fenceMatch[0].length))
+      ) {
+        fenceChar = "";
+        fenceLen = 0;
+        continue;
+      }
+    }
+    if (fenceChar) continue;
+
+    const atxMatch = line.match(/^[ \t]{0,3}##[ \t]+(.+?)[ \t]*#*[ \t]*$/);
+    if (atxMatch) {
+      const rawHeading = atxMatch[1]!.trim();
+      if (!rawHeading) continue;
+      // 仅在标题含行内 Markdown 标记时对单行调用 fromMarkdown，跳过全文代码块与大表 AST 解析
+      const plain = /[`*_[\\<&]/.test(rawHeading)
+        ? toString(fromMarkdown(`## ${rawHeading}`), { includeHtml: false }).trim()
+        : rawHeading;
+      if (plain) headings.push(plain);
+    }
+  }
+  return headings;
+}
+
 export function renderRssFeed(posts: DiscoveryPost[]): string {
   const items = posts
     .filter(isPublicPost)
@@ -235,10 +278,7 @@ export function renderRssFeed(posts: DiscoveryPost[]): string {
       const title = typeof post.title === "string" ? post.title : "未命名文章";
       const excerpt = typeof post.excerpt === "string" ? post.excerpt.trim() : "";
       const headings = post.contentMarkdown
-        ? fromMarkdown(post.contentMarkdown).children
-          .filter((node) => node.type === "heading" && node.depth === 2)
-          .slice(0, 6)
-          .map((heading) => toString(heading, { includeHtml: false }))
+        ? extractTopH2Headings(post.contentMarkdown, 6)
         : [];
       const categories = articleTags(post.tags).map((tag) => `      <category>${escapeXml(tag)}</category>`);
       const description = `<p>${escapeXml(excerpt)}</p>` +

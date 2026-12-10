@@ -173,4 +173,19 @@ describe("LikeButton", () => {
       expect(screen.getByRole("button", { pressed: true })).toBeInTheDocument();
     });
   });
+
+  it("renders immediately from SSR initialStatus without triggering a client GET /api/likes waterfall", () => {
+    const getStatusSpy = vi.spyOn(likesLib, "getLikeStatus");
+    render(
+      <LikeButton
+        targetId="blog-1"
+        targetType="blog"
+        initialStatus={{ count: 18, hasLiked: false }}
+      />,
+    );
+
+    expect(screen.getByRole("button", { pressed: false })).toBeEnabled();
+    expect(screen.getByText(/18 人觉得有启发/)).toBeInTheDocument();
+    expect(getStatusSpy).not.toHaveBeenCalled();
+  });
 });

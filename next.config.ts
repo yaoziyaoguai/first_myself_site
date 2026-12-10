@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 import { INTERACTIVE_HTML_ROUTE_HEADERS } from "./src/lib/interactive-html/headers";
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  experimental: {
+    optimizePackageImports: ["lucide-react", "@base-ui/react"],
+  },
   async redirects() {
     return [
       {
@@ -81,6 +85,15 @@ const nextConfig: NextConfig = {
       {
         source: "/api/blog/:id/interactive-html/:sha/preview",
         headers: headerEntries(INTERACTIVE_HTML_ROUTE_HEADERS),
+      },
+      {
+        source: "/visuals/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
       },
     ];
   },

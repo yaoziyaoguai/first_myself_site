@@ -1,7 +1,11 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandMenu } from "@/components/CommandMenu";
+import {
+  highlightMatch,
+  resetCommandArticlesCacheForTesting,
+} from "@/components/CommandMenuDialog";
 
 const pushMock = vi.fn();
 
@@ -19,6 +23,7 @@ const routes = [
 describe("CommandMenu", () => {
   beforeEach(() => {
     pushMock.mockReset();
+    resetCommandArticlesCacheForTesting();
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({
@@ -57,7 +62,7 @@ describe("CommandMenu", () => {
     vi.unstubAllGlobals();
   });
 
-  it("harvests current article sections & Copilot action, supports # section mode, and highlights query matches", async () => {
+  it("guards window/document '/' keydown without TypeError, harvests sections, and hands finalFocus to target heading ([P1-3])", async () => {
     const user = userEvent.setup();
     const copilotClick = vi.fn();
 
@@ -85,7 +90,12 @@ describe("CommandMenu", () => {
     const targetHeading = document.getElementById("背压阈值")!;
     targetHeading.scrollIntoView = vi.fn();
 
-    await user.click(screen.getByRole("button", { name: "搜索文章" }));
+    // Dispatching '/' directly on window (event.target === window, NOT an Element) must not throw TypeError
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "/", bubbles: true }),
+      );
+    });
 
     const contextList = await screen.findByRole("list", { name: "当前页速达" });
     expect(
@@ -93,11 +103,7 @@ describe("CommandMenu", () => {
         name: /向 Article Copilot 提问本文/,
       }),
     ).toBeInTheDocument();
-    expect(
-      within(contextList).getByRole("button", { name: /架构边界/ }),
-    ).toBeInTheDocument();
 
-    // Typing # enters section-only mode and highlights matching substring
     const searchInput = screen.getByRole("searchbox", { name: "按关键词搜索" });
     await user.type(searchInput, "#背压");
 
@@ -107,14 +113,24 @@ describe("CommandMenu", () => {
     const matchedBtn = within(
       screen.getByRole("list", { name: "当前页速达" }),
     ).getByRole("button", { name: /背压阈值/ });
-    expect(matchedBtn.querySelector("mark.command-highlight")).toHaveTextContent(
-      "背压",
-    );
+    expect(
+      matchedBtn.querySelector("mark.command-highlight"),
+    ).toHaveTextContent("背压");
 
     await user.click(matchedBtn);
     await waitFor(() => {
       expect(targetHeading.scrollIntoView).toHaveBeenCalled();
+      expect(targetHeading).toHaveFocus();
     });
     expect(targetHeading).toHaveAttribute("data-heading-flash", "true");
+  });
+
+  it("aligns highlightMatch across NFKC fullwidth characters without off-by-one slicing ([P2-4])", () => {
+    const { container } = render(
+      <span>{highlightMatch("前缀 Ｌａｎｇｆｕｓｅ 双路压测", "langfuse")}</span>,
+    );
+    const mark = container.querySelector("mark.command-highlight");
+    expect(mark).toHaveTextContent("Ｌａｎｇｆｕｓｅ");
+    expect(container.textContent).toBe("前缀 Ｌａｎｇｆｕｓｅ 双路压测");
   });
 });

@@ -24,7 +24,7 @@ export function ArticleCodeBlock({
     <div
       className="article-code"
       data-lang={languageText.toLowerCase()}
-      data-collapsed={collapsible ? "true" : undefined}
+      data-collapsible={collapsible ? "true" : undefined}
       data-source-offset={sourceOffset}
     >
       <div className="article-code-toolbar">

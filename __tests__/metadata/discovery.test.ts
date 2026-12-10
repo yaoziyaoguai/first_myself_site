@@ -80,6 +80,23 @@ describe("discovery metadata", () => {
     expect(xml).not.toContain("Private");
   });
 
+  it("skips ## lines inside fenced code blocks while formatting inline markdown in H2 headings", () => {
+    const xml = renderRssFeed([
+      {
+        ...posts[0],
+        contentMarkdown: [
+          "```bash",
+          "## 代码注释不应进入目录",
+          "```",
+          "## 核心 `OTel` **双路**架构",
+        ].join("\n"),
+      },
+    ]);
+
+    expect(xml).toContain("核心 OTel 双路架构");
+    expect(xml).not.toContain("代码注释不应进入目录");
+  });
+
   it("bounds long excerpts without changing short ones", () => {
     expect(summarizeExcerpt("短摘要", 10)).toBe("短摘要");
     expect(summarizeExcerpt("一二三四五六七八九十", 6)).toBe("一二三四五…");

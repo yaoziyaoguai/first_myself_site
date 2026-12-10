@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "./ui/button";
 import { cn } from "@/lib/utils";
 import { AtSign, Loader2, Mail, Send } from "lucide-react";
@@ -16,6 +16,8 @@ interface CommentFormProps {
   compact?: boolean;
 }
 
+const MAX_CHARS = 1000;
+
 export function CommentForm({
   onSubmit,
   submitLabel = "发表评论",
@@ -26,11 +28,11 @@ export function CommentForm({
   const [authorName, setAuthorName] = useState("");
   const [authorEmail, setAuthorEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const isComposingRef = useRef(false);
   const nameId = useId();
   const emailId = useId();
-  const charCount = content.length;
+  const charCount = Math.min(content.length, MAX_CHARS);
 
-  const MAX_CHARS = 1000;
   const ringCircumference = 2 * Math.PI * 6;
   const progressRatio = Math.min(1, charCount / MAX_CHARS);
   const strokeDashoffset = ringCircumference * (1 - progressRatio);
@@ -38,21 +40,19 @@ export function CommentForm({
 
   const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const value = e.target.value;
-    if (value.length <= MAX_CHARS) {
+    // 中文拼音组词（composition）期间暂不硬拦未上屏字母，避免临近 1000 字时整次组词被吞
+    if (isComposingRef.current || value.length <= MAX_CHARS) {
       setContent(value);
       setError(null);
     }
   };
 
   const submitForm = async () => {
-    const trimmedContent = content.trim();
+    const clampedContent =
+      content.length > MAX_CHARS ? content.slice(0, MAX_CHARS) : content;
+    const trimmedContent = clampedContent.trim();
     if (!trimmedContent) {
       setError("评论内容不能为空");
-      return;
-    }
-
-    if (trimmedContent.length > MAX_CHARS) {
-      setError(`评论内容不能超过 ${MAX_CHARS} 字符`);
       return;
     }
 
@@ -88,7 +88,8 @@ export function CommentForm({
     if (
       event.key === "Enter" &&
       (event.metaKey || event.ctrlKey) &&
-      !event.nativeEvent.isComposing
+      !event.nativeEvent.isComposing &&
+      !isComposingRef.current
     ) {
       event.preventDefault();
       if (!isSubmitting && content.trim()) {
@@ -107,6 +108,18 @@ export function CommentForm({
         <textarea
           value={content}
           onChange={handleContentChange}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isComposingRef.current = false;
+            const committed = event.currentTarget.value;
+            setContent(
+              committed.length > MAX_CHARS
+                ? committed.slice(0, MAX_CHARS)
+                : committed,
+            );
+          }}
           onKeyDown={handleKeyDown}
           aria-label={compact ? "回复内容" : "评论内容"}
           placeholder="写下你的评论..."
@@ -197,7 +210,7 @@ export function CommentForm({
           <Button
             type="submit"
             disabled={isSubmitting || !content.trim()}
-            size="sm"
+            className="min-h-11 px-4"
           >
             {isSubmitting ? (
               <>

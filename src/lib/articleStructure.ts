@@ -25,6 +25,8 @@ const CALLOUT_LABELS: Record<CalloutKind, string> = {
 const CODE_DIRECTIVE_RE =
   /\s*(?:\/\/|#|--|\/\*)\s*\[!code\s+(highlight|\+\+|--)\]\s*(?:\*\/)?\s*$/;
 
+const SENTENCE_PUNCTUATION_RE = /[。！？；，、.!?;,:]$/;
+
 function extractCodeDirectives(rawSource: string): {
   cleanSource: string;
   highlightedLines: number[];
@@ -65,6 +67,13 @@ function extractCodeDirectives(rawSource: string): {
   };
 }
 
+function hasNonWhitespaceNodes(nodes: readonly ElementContent[]): boolean {
+  return nodes.some((node) => {
+    if (node.type === "text") return node.value.trim().length > 0;
+    return node.type === "element";
+  });
+}
+
 function decorateCalloutBlockquote(blockquote: Element): void {
   const firstParagraphIndex = blockquote.children.findIndex(
     (child) => child.type === "element" && child.tagName === "p",
@@ -75,32 +84,100 @@ function decorateCalloutBlockquote(blockquote: Element): void {
   const firstChild = firstParagraph.children[0];
   if (!firstChild || firstChild.type !== "text") return;
 
-  const match = firstChild.value.match(
-    /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]*([^\n]*))?(?:\n|$)/i,
+  const markerMatch = firstChild.value.match(
+    /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*/i,
   );
-  if (!match) return;
+  if (!markerMatch) return;
 
-  const kind = match[1].toLowerCase() as CalloutKind;
-  const customTitle = match[2]?.trim();
-  const remainder = firstChild.value.slice(match[0].length);
+  const kind = markerMatch[1].toLowerCase() as CalloutKind;
+  const afterMarker = firstChild.value.slice(markerMatch[0].length);
+  const newlineIndex = afterMarker.indexOf("\n");
 
-  if (remainder.length > 0) {
-    firstParagraph.children[0] = { type: "text", value: remainder };
-  } else {
+  const hasSubsequentBlocks = blockquote.children
+    .slice(firstParagraphIndex + 1)
+    .some(
+      (node) =>
+        (node.type === "element") ||
+        (node.type === "text" && node.value.trim().length > 0),
+    );
+
+  // 判断首行是否为纯文本短标题（且其后确有独立正文）：
+  // 1) 若首行在遇到 \n 之前就出现了 <code>/<strong>/<a> 等行内元素（newlineIndex === -1 且 children.length > 1），
+  //    说明首行本身就是含格式的完整正文句，绝不能从中间劈成标题；
+  // 2) 若整块 Callout 只有单行文字（无后续换行也无后续段落/列表块），首行即正文，不能吞入标题导致正文为空；
+  // 3) 若首行以句号/逗号等正文标点结尾或超过 40 字，同样视作正文首句。
+  let customTitle = "";
+
+  if (newlineIndex !== -1) {
+    const line1Plain = afterMarker.slice(0, newlineIndex).trim();
+    const restInFirstText = afterMarker.slice(newlineIndex + 1);
+    const hasBodyAfterLine1 =
+      restInFirstText.trim().length > 0 ||
+      hasNonWhitespaceNodes(firstParagraph.children.slice(1)) ||
+      hasSubsequentBlocks;
+
+    const looksLikeTitle =
+      line1Plain.length > 0 &&
+      line1Plain.length <= 40 &&
+      !SENTENCE_PUNCTUATION_RE.test(line1Plain) &&
+      hasBodyAfterLine1;
+
+    if (line1Plain.length === 0 || looksLikeTitle) {
+      customTitle = line1Plain;
+      if (restInFirstText.length > 0) {
+        firstParagraph.children[0] = { type: "text", value: restInFirstText };
+      } else {
+        firstParagraph.children.shift();
+      }
+    } else {
+      // 首行是长正文句，仅剥离 [!TYPE] 前缀，完整保留整句与换行后内容
+      firstParagraph.children[0] = { type: "text", value: afterMarker };
+    }
+  } else if (
+    firstParagraph.children.length === 1 &&
+    afterMarker.trim().length === 0
+  ) {
+    // 形如 `> [!NOTE]\n>\n> 第二段正文`：首段仅含标记
     firstParagraph.children.shift();
-    if (
-      firstParagraph.children[0]?.type === "element" &&
-      firstParagraph.children[0].tagName === "br"
-    ) {
+  } else if (
+    firstParagraph.children[1]?.type === "element" &&
+    firstParagraph.children[1].tagName === "br"
+  ) {
+    // 硬换行 `<br>` 场景
+    const line1Plain = afterMarker.trim();
+    const hasBodyAfterBr =
+      hasNonWhitespaceNodes(firstParagraph.children.slice(2)) ||
+      hasSubsequentBlocks;
+    const looksLikeTitle =
+      line1Plain.length > 0 &&
+      line1Plain.length <= 40 &&
+      !SENTENCE_PUNCTUATION_RE.test(line1Plain) &&
+      hasBodyAfterBr;
+    if (line1Plain.length === 0 || looksLikeTitle) {
+      customTitle = line1Plain;
+      firstParagraph.children.splice(0, 2);
+    } else {
+      firstParagraph.children[0] = { type: "text", value: afterMarker };
+    }
+  } else if (
+    firstParagraph.children.length === 1 &&
+    hasSubsequentBlocks &&
+    afterMarker.trim().length <= 40 &&
+    !SENTENCE_PUNCTUATION_RE.test(afterMarker.trim())
+  ) {
+    // 形如 `> [!IMPORTANT] 核心口径约束\n>\n> 正文第二段`
+    customTitle = afterMarker.trim();
+    firstParagraph.children.shift();
+  } else {
+    // 单行批注（`> [!NOTE] 背景说明`）或首行含 `<code>`/`<strong>` 的批注：仅剥离 `[!TYPE] ` 前缀，完整保留正文！
+    if (afterMarker.length > 0) {
+      firstParagraph.children[0] = { type: "text", value: afterMarker };
+    } else {
       firstParagraph.children.shift();
     }
   }
 
-  // 若首段仅包含 [!NOTE] 标记而无后续文字，移除空段落避免多余顶距
-  const hasVisibleContent = firstParagraph.children.some(
-    (node) => node.type !== "text" || node.value.trim().length > 0,
-  );
-  if (!hasVisibleContent) {
+  if (!hasNonWhitespaceNodes(firstParagraph.children)) {
     blockquote.children.splice(firstParagraphIndex, 1);
   }
 

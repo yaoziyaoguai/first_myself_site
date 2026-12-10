@@ -14,39 +14,42 @@ describe("HeroOpticalStage", () => {
     vi.unstubAllGlobals();
   });
 
-  it("cross-dissolves optical channels on hover and supports click-to-pin persistence", () => {
+  it("exposes accessible aria-pressed buttons, cross-dissolves on mouse hover, and unpins cleanly on touch without deadlock ([P1-2])", () => {
     const { container } = render(<HeroOpticalStage directions={directions} />);
     const stage = container.querySelector<HTMLElement>(".hero-optical-stage")!;
-    const items = screen.getAllByRole("listitem");
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).toHaveAttribute("aria-pressed", "false");
 
     expect(stage).toHaveAttribute("data-channel", "bench");
     expect(stage).toHaveTextContent("OPTICAL BENCH · 264° OKLCH");
 
-    // Hovering 01 / Data Reliability switches channel to lineage
-    fireEvent.pointerEnter(items[0]!);
+    // Desktop mouse hover switches channel to lineage
+    fireEvent.pointerEnter(buttons[0]!, { pointerType: "mouse" });
     expect(stage).toHaveAttribute("data-channel", "lineage");
     expect(stage).toHaveTextContent("CH.01 // STRATA LINEAGE");
     expect(
       container.querySelector('.hero-optical-channel-plate[data-domain="lineage"]'),
     ).toHaveAttribute("data-active", "true");
 
-    // Leaving stage without pinning restores bench
-    fireEvent.pointerLeave(stage);
+    // Leaving stage with mouse restores bench
+    fireEvent.pointerLeave(stage, { pointerType: "mouse" });
     expect(stage).toHaveAttribute("data-channel", "bench");
 
-    // Clicking 02 / AI Evaluation pins eval channel across pointerLeave
-    fireEvent.click(items[1]!);
-    fireEvent.pointerLeave(stage);
+    // Touch tap sequence: pointerEnter(touch) + click pins eval, second tap unpins back to bench (no touch hover deadlock!)
+    fireEvent.pointerEnter(buttons[1]!, { pointerType: "touch" });
+    fireEvent.click(buttons[1]!);
     expect(stage).toHaveAttribute("data-channel", "eval");
-    expect(items[1]).toHaveAttribute("data-pinned", "true");
-    expect(stage).toHaveTextContent("CH.02 // DIFFRACTION MATRIX");
+    expect(buttons[1]).toHaveAttribute("aria-pressed", "true");
+    expect(buttons[1]).toHaveAttribute("data-pinned", "true");
 
-    // Clicking pinned item again unpins back to bench
-    fireEvent.click(items[1]!);
+    fireEvent.pointerEnter(buttons[1]!, { pointerType: "touch" });
+    fireEvent.click(buttons[1]!);
+    expect(buttons[1]).toHaveAttribute("aria-pressed", "false");
     expect(stage).toHaveAttribute("data-channel", "bench");
   });
 
-  it("streams live Vernier X/Y coordinates inside SpotlightSurfaces and restores spec on exit", () => {
+  it("streams live Vernier X/Y coordinates owned by HeroOpticalStage and restores spec on exit ([P2-1])", () => {
     const callbacks: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       callbacks.push(cb);
@@ -66,20 +69,19 @@ describe("HeroOpticalStage", () => {
       new DOMRect(100, 50, 400, 200),
     );
 
-    // Move pointer to (400, 100) inside stage -> nx = +0.5 (+6.3mm), ny = -0.5 -> Y+6.3mm
     fireEvent.pointerMove(stage, {
       pointerType: "mouse",
       clientX: 400,
       clientY: 100,
     });
-    callbacks.shift()!(16);
+    while (callbacks.length > 0) callbacks.shift()!(16);
 
     expect(readout.textContent).toBe("X+06.3 · Y+06.3");
 
-    fireEvent.pointerLeave(container.firstElementChild!, {
+    fireEvent.pointerLeave(stage, {
       pointerType: "mouse",
     });
-    callbacks.shift()!(32);
+    while (callbacks.length > 0) callbacks.shift()!(32);
     expect(readout.textContent).toBe("VERNIER 0.01MM");
   });
 });

@@ -9,13 +9,15 @@ export function CodeExpandGate({ totalLines }: { totalLines: number }) {
   const toggle = (event: MouseEvent<HTMLButtonElement>) => {
     const next = !expanded;
     setExpanded(next);
-    const block = event.currentTarget.closest<HTMLElement>(".article-code");
-    if (block) {
-      if (next) block.removeAttribute("data-collapsed");
-      else {
-        block.setAttribute("data-collapsed", "true");
-        block.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-      }
+    if (!next) {
+      const block = event.currentTarget.closest<HTMLElement>(".article-code");
+      const reduced = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      block?.scrollIntoView?.({
+        block: "nearest",
+        behavior: reduced ? "auto" : "smooth",
+      });
     }
   };
 

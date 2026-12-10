@@ -4,12 +4,6 @@ import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 
 const PROXIMITY_RADIUS_PX = 140;
 
-function formatVernierCoord(axis: string, value: number): string {
-  const mm = value * 12.5;
-  const sign = mm >= 0 ? "+" : "-";
-  return `${axis}${sign}${Math.abs(mm).toFixed(1).padStart(4, "0")}`;
-}
-
 export function SpotlightSurfaces({
   children,
   className,
@@ -43,42 +37,42 @@ export function SpotlightSurfaces({
       if (!root) return;
 
       const { x, y, active } = pointerRef.current;
-      const cards = Array.from(
-        root.querySelectorAll<HTMLElement>(".spotlight-card"),
-      );
+      const cards = root.querySelectorAll<HTMLElement>(".spotlight-card");
       const stage = root.querySelector<HTMLElement>(".hero-optical-stage");
-      const readout = stage?.querySelector<HTMLElement>(
-        "[data-vernier-readout]",
-      );
 
-      // Phase 1: 集中批量读取所有几何布局，避免读-写交替触发强制同步回流（Layout Thrashing）
-      const cardRects = active
-        ? cards.map((card) => ({ card, bounds: card.getBoundingClientRect() }))
-        : [];
-      const stageRect = active && stage ? stage.getBoundingClientRect() : null;
-
-      // Phase 2: 集中批量写入 CSS 自定义属性与 HUD 游标读数
       if (!active) {
-        for (const card of cards) {
-          card.style.setProperty("--spot-opacity", "0");
+        for (let i = 0; i < cards.length; i++) {
+          const card = cards[i]!;
+          if (card.style.getPropertyValue("--spot-opacity") !== "0") {
+            card.style.setProperty("--spot-opacity", "0");
+          }
         }
         if (stage) {
           stage.style.setProperty("--stage-px", "0");
           stage.style.setProperty("--stage-py", "0");
-          if (readout?.dataset.defaultSpec) {
-            readout.textContent = readout.dataset.defaultSpec;
-          }
         }
         return;
       }
 
-      for (const { card, bounds } of cardRects) {
+      // Phase 1: 集中批量读取所有几何布局（零 Array.from 额外拷贝，严格在任何 style 写入之前完成）
+      const cardBounds: DOMRect[] = new Array(cards.length);
+      for (let i = 0; i < cards.length; i++) {
+        cardBounds[i] = cards[i]!.getBoundingClientRect();
+      }
+      const stageRect = stage ? stage.getBoundingClientRect() : null;
+
+      // Phase 2: 集中批量写入 CSS 自定义属性，并对已归零的远距卡片短路跳过重复 CSSOM 写入
+      for (let i = 0; i < cards.length; i++) {
+        const card = cards[i]!;
+        const bounds = cardBounds[i]!;
         const dx = Math.max(bounds.left - x, 0, x - bounds.right);
         const dy = Math.max(bounds.top - y, 0, y - bounds.bottom);
         const distance = Math.hypot(dx, dy);
 
         if (distance > PROXIMITY_RADIUS_PX) {
-          card.style.setProperty("--spot-opacity", "0");
+          if (card.style.getPropertyValue("--spot-opacity") !== "0") {
+            card.style.setProperty("--spot-opacity", "0");
+          }
           continue;
         }
 
@@ -98,19 +92,6 @@ export function SpotlightSurfaces({
         const ny = Math.max(-1, Math.min(1, rawY));
         stage.style.setProperty("--stage-px", nx.toFixed(3));
         stage.style.setProperty("--stage-py", ny.toFixed(3));
-
-        if (readout) {
-          const insideStage =
-            x >= stageRect.left &&
-            x <= stageRect.right &&
-            y >= stageRect.top &&
-            y <= stageRect.bottom;
-          if (insideStage) {
-            readout.textContent = `${formatVernierCoord("X", nx)} · ${formatVernierCoord("Y", -ny)}`;
-          } else if (readout.dataset.defaultSpec) {
-            readout.textContent = readout.dataset.defaultSpec;
-          }
-        }
       }
     });
   };

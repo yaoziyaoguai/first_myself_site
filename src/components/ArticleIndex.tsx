@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
@@ -8,7 +8,11 @@ import {
   rememberArchiveLocation,
   updateArchiveQuery,
 } from "@/lib/archiveNavigation";
-import { matchesArticle, searchTerms } from "@/lib/articleDiscovery";
+import {
+  matchesNormalizedHaystack,
+  normalizeSearchHaystack,
+  searchTerms,
+} from "@/lib/articleDiscovery";
 import { articleTitleTransitionName } from "@/lib/viewTransitions";
 
 export type ArticleIndexEntry = {
@@ -22,47 +26,93 @@ export type ArticleIndexEntry = {
   tags: string[];
 };
 
+type IndexedArticleRecord = {
+  article: ArticleIndexEntry;
+  haystack: string;
+  tagSet: ReadonlySet<string>;
+  year: string;
+  displayDate: string;
+};
+
 const PAGE_SIZE = 25;
 
 export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
   const searchParams = useSearchParams();
-  const query = searchParams.get("q") ?? "";
-  const tags = searchParams.getAll("tag");
+  const rawQuery = searchParams.get("q") ?? "";
+  const deferredQuery = useDeferredValue(rawQuery);
+  const selectedTagsKey = searchParams.getAll("tag").join("\0");
+  const selectedTags = useMemo(
+    () => (selectedTagsKey ? selectedTagsKey.split("\0") : []),
+    [selectedTagsKey],
+  );
   const requestedPage = Number(searchParams.get("page"));
-  const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const page =
+    Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const visibleCount = page * PAGE_SIZE;
   const [expanded, setExpanded] = useState(false);
-  const topics = useMemo(() => {
+
+  // 一次性预计算 NFKC 小写检索串、标签哈希集与展示日期，避免每次按键对 500 篇文章重复归一化
+  const { indexedArticles, topics } = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const article of articles) {
-      for (const tag of new Set(article.tags)) {
+    const indexed: IndexedArticleRecord[] = new Array(articles.length);
+
+    for (let i = 0; i < articles.length; i++) {
+      const article = articles[i]!;
+      const tagSet = new Set(article.tags);
+      for (const tag of tagSet) {
         counts.set(tag, (counts.get(tag) ?? 0) + 1);
       }
+      indexed[i] = {
+        article,
+        haystack: normalizeSearchHaystack(
+          `${article.title} ${article.excerpt} ${article.tags.join(" ")}`,
+        ),
+        tagSet,
+        year: article.date.slice(0, 4),
+        displayDate: article.date.replaceAll("-", "."),
+      };
     }
-    return [...counts].sort(
+
+    const sortedTopics = [...counts].sort(
       (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN"),
     );
+    return { indexedArticles: indexed, topics: sortedTopics };
   }, [articles]);
+
   const visibleTopics = expanded
     ? topics
-    : topics.filter(([tag], index) => index < 6 || tags.includes(tag));
-  const terms = searchTerms(query);
-  const filtered = articles.filter(
-    (article) =>
-      tags.every((tag) => article.tags.includes(tag)) &&
-      matchesArticle(article, terms),
-  );
-  const groups = new Map<string, ArticleIndexEntry[]>();
-  for (const article of filtered.slice(0, visibleCount)) {
-    const year = article.date.slice(0, 4);
-    const group = groups.get(year);
-    if (group) group.push(article);
-    else groups.set(year, [article]);
-  }
+    : topics.filter(
+        ([tag], index) => index < 6 || selectedTags.includes(tag),
+      );
+
+  const filtered = useMemo(() => {
+    const terms = searchTerms(deferredQuery);
+    if (selectedTags.length === 0 && terms.length === 0) {
+      return indexedArticles;
+    }
+    return indexedArticles.filter((record) => {
+      for (let i = 0; i < selectedTags.length; i++) {
+        if (!record.tagSet.has(selectedTags[i]!)) return false;
+      }
+      return terms.length === 0 || matchesNormalizedHaystack(record.haystack, terms);
+    });
+  }, [deferredQuery, indexedArticles, selectedTags]);
+
+  const groups = useMemo(() => {
+    const byYear = new Map<string, IndexedArticleRecord[]>();
+    const limit = Math.min(filtered.length, visibleCount);
+    for (let i = 0; i < limit; i++) {
+      const record = filtered[i]!;
+      const group = byYear.get(record.year);
+      if (group) group.push(record);
+      else byYear.set(record.year, [record]);
+    }
+    return [...byYear];
+  }, [filtered, visibleCount]);
 
   function selectTag(tag: string) {
     updateArchiveQuery((params) => {
-      if (tags.includes(tag)) params.delete("tag", tag);
+      if (selectedTags.includes(tag)) params.delete("tag", tag);
       else params.append("tag", tag);
       params.delete("page");
     });
@@ -78,7 +128,7 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
         >
           <button
             type="button"
-            aria-pressed={tags.length === 0}
+            aria-pressed={selectedTags.length === 0}
             onClick={() =>
               updateArchiveQuery((params) => {
                 params.delete("tag");
@@ -92,7 +142,7 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
             <button
               type="button"
               key={topic}
-              aria-pressed={tags.includes(topic)}
+              aria-pressed={selectedTags.includes(topic)}
               onClick={() => selectTag(topic)}
             >
               {topic} <span>[{count}]</span>
@@ -113,11 +163,11 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
       <p className="article-index-status" role="status">
         {filtered.length} 篇文章
       </p>
-      {[...groups].map(([year, entries]) => (
+      {groups.map(([year, records]) => (
         <section className="article-year-group" key={year} aria-label={year}>
           <h3 className="article-year">{year}</h3>
           <ol className="article-index-list">
-            {entries.map((article) => (
+            {records.map(({ article, displayDate }) => (
               <li key={article.id}>
                 <Link
                   prefetch={false}
@@ -128,9 +178,7 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
                   }
                 >
                   <span className="article-date">
-                    <time dateTime={article.publishedDate}>
-                      {article.date.replaceAll("-", ".")}
-                    </time>
+                    <time dateTime={article.publishedDate}>{displayDate}</time>
                     <span>{article.readingTime}</span>
                   </span>
                   <span className="min-w-0">

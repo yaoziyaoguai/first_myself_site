@@ -301,4 +301,25 @@ describe("CommentSection", () => {
 
     expect(container.firstChild).toHaveClass("custom-class");
   });
+
+  it("renders page-1 comments immediately from SSR initialData without a mount GET /api/comments waterfall", () => {
+    const getCommentsSpy = vi.spyOn(commentsLib, "getComments");
+    render(
+      <CommentSection
+        targetId="blog-1"
+        targetType="blog"
+        initialIsAdmin={false}
+        initialData={{
+          docs: mockComments,
+          totalDocs: 2,
+          totalPages: 1,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("comment-1")).toBeInTheDocument();
+    expect(screen.getByTestId("comment-2")).toBeInTheDocument();
+    expect(screen.getByText(/\(2\)/)).toBeInTheDocument();
+    expect(getCommentsSpy).not.toHaveBeenCalled();
+  });
 });

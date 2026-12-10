@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "./ui/button";
 import { cn } from "@/lib/utils";
 import { Heart } from "lucide-react";
@@ -13,6 +13,7 @@ import {
 interface LikeButtonProps {
   targetId: string;
   targetType: "blog" | "project";
+  initialStatus?: LikeStatus;
   className?: string;
   showCount?: boolean;
   size?: "sm" | "md" | "lg";
@@ -21,21 +22,30 @@ interface LikeButtonProps {
 export function LikeButton({
   targetId,
   targetType,
+  initialStatus,
   className,
   showCount = true,
   size = "md",
 }: LikeButtonProps) {
-  const [status, setStatus] = useState<LikeStatus>({
-    count: 0,
-    hasLiked: false,
-  });
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<LikeStatus>(
+    () => initialStatus ?? { count: 0, hasLiked: false },
+  );
+  const [loading, setLoading] = useState(() => initialStatus === undefined);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const seededTargetKey = useRef(
+    initialStatus !== undefined ? `${targetType}:${targetId}` : null,
+  );
 
-  // 加载点赞状态，并在目标切换或组件卸载时忽略过期响应。
+  // 若服务端已直出当前目标的 initialStatus，跳过首屏冗余 GET /api/likes 瀑布请求。
   useEffect(() => {
+    const currentKey = `${targetType}:${targetId}`;
+    if (seededTargetKey.current === currentKey) {
+      return;
+    }
+
     let cancelled = false;
+    setLoading(true);
 
     async function loadLikeStatus() {
       try {
@@ -59,7 +69,6 @@ export function LikeButton({
     };
   }, [targetId, targetType]);
 
-  // 处理点赞
   const handleLike = async () => {
     if (status.hasLiked || submitting) {
       return;
@@ -67,6 +76,7 @@ export function LikeButton({
 
     setSubmitting(true);
     setError(null);
+    const optimisticPrev = status;
     setStatus({ count: status.count + 1, hasLiked: true });
 
     try {
@@ -79,9 +89,9 @@ export function LikeButton({
     } catch (err) {
       console.error("Failed to create like:", err);
       if (err instanceof Error && err.message.includes("已经点赞")) {
-        setStatus({ ...status, hasLiked: true });
+        setStatus({ ...optimisticPrev, hasLiked: true });
       } else {
-        setStatus(status);
+        setStatus(optimisticPrev);
         setError("点赞失败，请稍后重试");
       }
     } finally {
@@ -89,7 +99,6 @@ export function LikeButton({
     }
   };
 
-  // 尺寸配置
   const sizeClasses = {
     sm: "min-h-11 px-3 text-xs",
     md: "min-h-11 px-3 text-sm",
@@ -107,7 +116,11 @@ export function LikeButton({
       <Button
         variant="outline"
         size="sm"
-        className={cn(sizeClasses[size], "reader-action", status.hasLiked && "reader-action-liked")}
+        className={cn(
+          sizeClasses[size],
+          "reader-action",
+          status.hasLiked && "reader-action-liked",
+        )}
         onClick={handleLike}
         aria-pressed={status.hasLiked}
         aria-busy={loading || submitting}
@@ -115,18 +128,37 @@ export function LikeButton({
       >
         <Heart
           aria-hidden="true"
-          className={cn(iconSizes[size], "mr-1", status.hasLiked && "fill-current motion-safe:animate-[like-pop_240ms_ease-out]")}
+          className={cn(
+            iconSizes[size],
+            "mr-1",
+            status.hasLiked &&
+              "fill-current motion-safe:animate-[like-pop_240ms_ease-out]",
+          )}
         />
         {!loading && showCount && (
-          <span key={status.count} className="like-count" data-incremented={status.hasLiked} aria-hidden="true">{status.count}</span>
+          <span
+            key={status.count}
+            className="like-count"
+            data-incremented={status.hasLiked}
+            aria-hidden="true"
+          >
+            {status.count}
+          </span>
         )}
-        <span aria-live="polite" className={!loading && showCount ? "sr-only" : undefined}>
-          {loading ? "点赞" : showCount ? `${status.count} 人觉得有启发` : status.hasLiked ? "已点赞" : "点赞"}
+        <span
+          aria-live="polite"
+          className={!loading && showCount ? "sr-only" : undefined}
+        >
+          {loading
+            ? "点赞"
+            : showCount
+              ? `${status.count} 人觉得有启发`
+              : status.hasLiked
+                ? "已点赞"
+                : "点赞"}
         </span>
       </Button>
-      {error && (
-        <span className="text-xs text-destructive">{error}</span>
-      )}
+      {error && <span className="text-xs text-destructive">{error}</span>}
     </div>
   );
 }

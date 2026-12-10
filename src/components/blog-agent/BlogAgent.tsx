@@ -7,6 +7,7 @@ import {
   useReducer,
   useRef,
   useState,
+  type ComponentType,
 } from "react";
 import type {
   CSSProperties,
@@ -20,9 +21,45 @@ import type {
   BlogAgentConversationTurn,
   BlogAgentResponse,
 } from "@/lib/blog-agent/types";
-import { SafeAgentMarkdown } from "./SafeAgentMarkdown";
 import { buildGitHubSource } from "@/lib/blog-agent/githubSource";
 import { flashHeadingTarget } from "@/lib/headingFlash";
+
+type AgentMarkdownComponent = ComponentType<{ content: string }>;
+let cachedAgentMarkdown: AgentMarkdownComponent | null = null;
+let agentMarkdownPromise: Promise<AgentMarkdownComponent> | null = null;
+
+function preloadAgentMarkdown(): Promise<AgentMarkdownComponent> {
+  if (cachedAgentMarkdown) return Promise.resolve(cachedAgentMarkdown);
+  if (!agentMarkdownPromise) {
+    agentMarkdownPromise = import("./SafeAgentMarkdown").then((mod) => {
+      cachedAgentMarkdown = mod.SafeAgentMarkdown;
+      return mod.SafeAgentMarkdown;
+    });
+  }
+  return agentMarkdownPromise;
+}
+
+function DeferredAgentMarkdown({ content }: { content: string }) {
+  const [Impl, setImpl] = useState<AgentMarkdownComponent | null>(
+    () => cachedAgentMarkdown,
+  );
+  useEffect(() => {
+    if (Impl) return;
+    let cancelled = false;
+    void preloadAgentMarkdown().then((Comp) => {
+      if (!cancelled) setImpl(() => Comp);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [Impl]);
+  if (Impl) return <Impl content={content} />;
+  return (
+    <div className="blog-agent-answer">
+      <p>{content}</p>
+    </div>
+  );
+}
 
 type AgentPhase = "idle" | "loading" | "limited" | "failed";
 
@@ -774,7 +811,7 @@ export function BlogAgent({
                             </div>
                           ) : turn.response.answer ? (
                             <div className="blog-agent-result">
-                              <SafeAgentMarkdown content={turn.response.answer} />
+                              <DeferredAgentMarkdown content={turn.response.answer} />
                               {turn.response.citations.length > 0 && (
                                 <div className="blog-agent-citations">
                                   <p>
@@ -920,7 +957,10 @@ export function BlogAgent({
           className="blog-agent-trigger"
           aria-label="问问这篇文章，打开文章 Agent"
           aria-expanded={state.isOpen}
+          onPointerEnter={() => void preloadAgentMarkdown()}
+          onFocus={() => void preloadAgentMarkdown()}
           onClick={state.isOpen ? undefined : () => {
+            void preloadAgentMarkdown();
             followLatest();
             returnFocusRef.current = triggerRef.current;
             dispatch({ type: "open" });

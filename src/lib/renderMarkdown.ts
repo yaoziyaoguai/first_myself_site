@@ -10,10 +10,16 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
 import { createArticleHeadingSlugger } from "@/lib/articleHeadings";
-import { INTERACTIVE_EMBED_PREFIX, remarkInteractiveHtml } from "@/lib/interactive-html/ast";
+import {
+  INTERACTIVE_EMBED_PREFIX,
+  remarkInteractiveHtml,
+} from "@/lib/interactive-html/ast";
 
 function normalizeTitle(value: string) {
-  return value.normalize("NFKC").toLocaleLowerCase("zh-CN").replace(/[\p{P}\p{S}\s]+/gu, "");
+  return value
+    .normalize("NFKC")
+    .toLocaleLowerCase("zh-CN")
+    .replace(/[\p{P}\p{S}\s]+/gu, "");
 }
 
 export function remarkArticleHeadings(title?: string) {
@@ -21,13 +27,19 @@ export function remarkArticleHeadings(title?: string) {
     const idFor = createArticleHeadingSlugger();
     let first = true;
     function assign(node: Heading) {
-      const text = toString(node, { includeHtml: false, includeImageAlt: false });
+      const text = toString(node, {
+        includeHtml: false,
+        includeImageAlt: false,
+      });
       const id = idFor(text);
       node.data = { hProperties: { id, tabIndex: -1 } };
       if (node.depth === 1 && title) {
         if (first && normalizeTitle(text) === normalizeTitle(title)) {
           node.children = [];
-          node.data = { hName: "span", hProperties: { id, ariaHidden: "true" } };
+          node.data = {
+            hName: "span",
+            hProperties: { id, ariaHidden: "true" },
+          };
         } else {
           node.depth = 2;
         }
@@ -45,16 +57,23 @@ export function remarkArticleHeadings(title?: string) {
   };
 }
 
-const markdownProcessor = unified()
+// 模块级预冻结双阶段编译器：彻底消除每次解析克隆 unified 插件链的初始化开销
+const frozenMarkdownParser = unified()
   .use(remarkParse)
   .use(remarkGfm)
-  .use(remarkInteractiveHtml);
+  .use(remarkInteractiveHtml)
+  .freeze();
+
+const frozenHastTransformer = unified()
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .freeze();
 
 export function parseMarkdown(markdown: string, title?: string): HtmlRoot {
-  const processor = markdownProcessor()
-    .use(remarkArticleHeadings, title)
-    .use(remarkRehype, { allowDangerousHtml: true });
-  const tree = processor.runSync(processor.parse(markdown));
+  const mdast = frozenMarkdownParser.runSync(
+    frozenMarkdownParser.parse(markdown),
+  ) as Root;
+  remarkArticleHeadings(title)(mdast);
+  const tree = frozenHastTransformer.runSync(mdast) as HtmlRoot;
 
   visit(tree, (node, index, parent) => {
     // 保留 Markdown 原有的原始 HTML 文本和链接协议过滤。
@@ -77,17 +96,22 @@ export function renderMarkdown(
   components: Components,
   embed: (props: Record<string, unknown>) => React.ReactNode,
 ) {
-  const embeds = tree.children.flatMap((node) =>
-    node.type === "element" && node.tagName.startsWith(INTERACTIVE_EMBED_PREFIX)
-      ? [[node.tagName, embed] as const]
-      : [],
-  );
+  let embedMap: Record<string, typeof embed> | null = null;
+  for (const node of tree.children) {
+    if (
+      node.type === "element" &&
+      node.tagName.startsWith(INTERACTIVE_EMBED_PREFIX)
+    ) {
+      if (!embedMap) embedMap = {};
+      embedMap[node.tagName] = embed;
+    }
+  }
   return toJsxRuntime(tree, {
     Fragment,
     jsx,
     jsxs,
     passKeys: true,
     passNode: true,
-    components: { ...components, ...Object.fromEntries(embeds) },
+    components: embedMap ? { ...components, ...embedMap } : components,
   });
 }
