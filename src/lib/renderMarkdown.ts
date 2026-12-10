@@ -95,6 +95,7 @@ export function renderMarkdown(
   tree: HtmlRoot,
   components: Components,
   embed: (props: Record<string, unknown>) => React.ReactNode,
+  options?: { passNode?: boolean },
 ) {
   let embedMap: Record<string, typeof embed> | null = null;
   for (const node of tree.children) {
@@ -106,12 +107,14 @@ export function renderMarkdown(
       embedMap[node.tagName] = embed;
     }
   }
+  // 仅后台双栏预览需要 passNode 透传 node.position 锚点；前台渲染关闭 passNode，
+  // 防止生产 JSX 缓存通过 ReactElement.props.node 间接钉住整棵 Shiki HAST 子树。
   return toJsxRuntime(tree, {
     Fragment,
     jsx,
     jsxs,
     passKeys: true,
-    passNode: true,
+    passNode: options?.passNode ?? false,
     components: embedMap ? { ...components, ...embedMap } : components,
   });
 }

@@ -21,10 +21,23 @@ export function Navbar({ admin = false }: { admin?: boolean }) {
   const toggle = useRef<HTMLButtonElement>(null);
   const header = useRef<HTMLElement>(null);
   const desktopNav = useRef<HTMLElement>(null);
-  const instantFrame = useRef(0);
+  const instantFrames = useRef<[number, number]>([0, 0]);
   const current = navLinks.find(
     ({ href }) => pathname === href || pathname.startsWith(href + "/"),
   );
+
+  function cancelInstantFrames() {
+    const [outer, inner] = instantFrames.current;
+    if (outer) cancelAnimationFrame(outer);
+    if (inner) cancelAnimationFrame(inner);
+    instantFrames.current = [0, 0];
+  }
+
+  function clearNavCapsule(nav: HTMLElement) {
+    cancelInstantFrames();
+    delete nav.dataset.hovering;
+    delete nav.dataset.instant;
+  }
 
   function followLink(link: HTMLAnchorElement) {
     const nav = desktopNav.current;
@@ -38,20 +51,19 @@ export function Navbar({ admin = false }: { admin?: boolean }) {
     nav.dataset.hovering = "true";
 
     if (isFirstEnter) {
-      if (instantFrame.current) cancelAnimationFrame(instantFrame.current);
-      instantFrame.current = requestAnimationFrame(() => {
-        instantFrame.current = 0;
-        delete nav.dataset.instant;
+      cancelInstantFrames();
+      // 双层 rAF 确保 data-instant 至少跨越 1 次真实绘制后再恢复过渡动画，防止首帧仍从 0px 飞入
+      instantFrames.current[0] = requestAnimationFrame(() => {
+        instantFrames.current[0] = 0;
+        instantFrames.current[1] = requestAnimationFrame(() => {
+          instantFrames.current[1] = 0;
+          delete nav.dataset.instant;
+        });
       });
     }
   }
 
-  useEffect(
-    () => () => {
-      if (instantFrame.current) cancelAnimationFrame(instantFrame.current);
-    },
-    [],
-  );
+  useEffect(() => () => cancelInstantFrames(), []);
 
   useEffect(() => {
     let previousScrolled: boolean | null = null;
@@ -123,9 +135,11 @@ export function Navbar({ admin = false }: { admin?: boolean }) {
           ref={desktopNav}
           aria-label="主要导航"
           className="site-nav-links hidden items-center gap-1 md:flex"
-          onPointerLeave={(event) => {
-            delete event.currentTarget.dataset.hovering;
-            delete event.currentTarget.dataset.instant;
+          onPointerLeave={(event) => clearNavCapsule(event.currentTarget)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              clearNavCapsule(event.currentTarget);
+            }
           }}
         >
           {navLinks.map((link) => (

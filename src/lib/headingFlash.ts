@@ -44,3 +44,43 @@ export function flashHeadingTarget(target: HTMLElement | null): void {
 
   applyFlash();
 }
+
+/**
+ * 在平滑滚动到达目标章节后再触发锚定脉冲，避免长文跳转时脉冲在滚动中途提前结束。
+ */
+export function flashHeadingWhenVisible(
+  target: HTMLElement | null,
+  reducedMotion?: boolean,
+): void {
+  if (!target || typeof window === "undefined") return;
+  const reduced =
+    reducedMotion ??
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  if (reduced || typeof IntersectionObserver === "undefined") {
+    flashHeadingTarget(target);
+    return;
+  }
+
+  let settled = false;
+  let fallbackTimer = 0;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (settled) return;
+      if (entries.some((entry) => entry.isIntersecting)) {
+        settled = true;
+        window.clearTimeout(fallbackTimer);
+        observer.disconnect();
+        flashHeadingTarget(target);
+      }
+    },
+    { threshold: 0.2 },
+  );
+  observer.observe(target);
+
+  fallbackTimer = window.setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    observer.disconnect();
+    flashHeadingTarget(target);
+  }, 680);
+}

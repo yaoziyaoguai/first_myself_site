@@ -5,13 +5,22 @@ import { useState } from "react";
 export function HeadingLink({ id }: { id: string }) {
   const [status, setStatus] = useState<"copied" | "failed">();
   async function copy() {
+    if (!navigator.clipboard?.writeText) {
+      setStatus("failed");
+      return;
+    }
     const url = new URL(location.href);
     url.hash = encodeURIComponent(id);
     try {
       await navigator.clipboard.writeText(url.href);
       setStatus("copied");
     } catch (error) {
-      if (!(error instanceof DOMException) || error.name !== "NotAllowedError") throw error;
+      if (
+        !(error instanceof DOMException) ||
+        (error.name !== "NotAllowedError" && error.name !== "SecurityError")
+      ) {
+        throw error;
+      }
       setStatus("failed");
     }
   }

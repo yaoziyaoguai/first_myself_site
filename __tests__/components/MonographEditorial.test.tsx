@@ -180,5 +180,17 @@ describe("MonographEditorial", () => {
       jsxEntries: 1,
       hastEntries: 0,
     });
+
+    // 验证生产缓存 JSX 树中不再通过 props.node 间接钉住任何 HAST 代码子树
+    const containsHastNodeProp = (value: unknown): boolean => {
+      if (!value || typeof value !== "object") return false;
+      if (Array.isArray(value)) return value.some(containsHastNodeProp);
+      const record = value as Record<string, unknown>;
+      if ("node" in record && record.node !== undefined) return true;
+      if ("props" in record) return containsHastNodeProp(record.props);
+      if ("children" in record) return containsHastNodeProp(record.children);
+      return false;
+    };
+    expect(containsHastNodeProp(first)).toBe(false);
   });
 });

@@ -1,33 +1,49 @@
 "use client";
 
+import { useDeferredValue, useMemo } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
 import { rememberArchiveLocation } from "@/lib/archiveNavigation";
-import { matchesArticle, searchTerms } from "@/lib/articleDiscovery";
+import {
+  matchesNormalizedHaystack,
+  normalizeSearchHaystack,
+  searchTerms,
+} from "@/lib/articleDiscovery";
 import type { BlogSeriesCollection } from "@/lib/blogSeries";
-import { seriesTitleTransitionName } from "@/lib/viewTransitions";
 
 export function SeriesArchiveResults({
   collections,
 }: {
   collections: BlogSeriesCollection[];
 }) {
-  const terms = searchTerms(useSearchParams().get("q") ?? "");
-  const matching = collections.filter(({ series, articles }) =>
-    matchesArticle(
-      {
-        title: series.title,
-        excerpt: [
-          series.description,
-          ...articles.map((article) => article.title),
-        ].join(" "),
-        tags: [],
-      },
-      terms,
-    ),
+  const rawQuery = useSearchParams().get("q") ?? "";
+  const deferredQuery = useDeferredValue(rawQuery);
+
+  // 与 ArticleIndex 对齐：预计算归一化检索串并走 deferredQuery，避免在隐藏 Tab 内每次按键同步重扫
+  const indexedCollections = useMemo(
+    () =>
+      collections.map((collection) => ({
+        collection,
+        haystack: normalizeSearchHaystack(
+          [
+            collection.series.title,
+            collection.series.description,
+            ...collection.articles.map((article) => article.title),
+          ].join(" "),
+        ),
+      })),
+    [collections],
   );
+
+  const matching = useMemo(() => {
+    const terms = searchTerms(deferredQuery);
+    if (terms.length === 0) return collections;
+    return indexedCollections
+      .filter(({ haystack }) => matchesNormalizedHaystack(haystack, terms))
+      .map(({ collection }) => collection);
+  }, [collections, deferredQuery, indexedCollections]);
 
   if (matching.length === 0) {
     return (
@@ -61,9 +77,6 @@ export function SeriesFeature({
             onNavigate={() =>
               rememberArchiveLocation(`/blog/series/${series.slug}`)
             }
-            style={{
-              viewTransitionName: seriesTitleTransitionName(series.slug),
-            }}
           >
             {series.title}
             <ArrowUpRight

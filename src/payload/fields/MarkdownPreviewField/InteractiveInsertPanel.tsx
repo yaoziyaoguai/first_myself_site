@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { canonicalFence } from "@/lib/interactive-html/marker";
 import type { ProfileIssue } from "@/lib/interactive-html/profileCore";
 import {
@@ -22,6 +22,8 @@ import {
 export type InteractiveInsertPanelProps = {
   blogId?: string | number | null;
   currentMarkdown: string;
+  /** 可选：直接读取受控编辑器 DOM 的实时最新正文，用于异步上传返回时的无损合并。 */
+  getCurrentMarkdown?: () => string;
   disabled?: boolean;
   /** 在提交时读取光标位置（渲染期不读取 ref）。 */
   getCursorOffset?: () => number | undefined;
@@ -37,6 +39,7 @@ function formatKilobytes(bytes: number): string {
 export function InteractiveInsertPanel({
   blogId,
   currentMarkdown,
+  getCurrentMarkdown,
   disabled,
   getCursorOffset,
   onFocusRange,
@@ -64,6 +67,11 @@ export function InteractiveInsertPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const preflightSeqRef = useRef(0);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestMarkdownRef = useRef(currentMarkdown);
+
+  useLayoutEffect(() => {
+    latestMarkdownRef.current = currentMarkdown;
+  }, [currentMarkdown]);
 
   useEffect(() => {
     return () => {
@@ -190,8 +198,13 @@ export function InteractiveInsertPanel({
           effectiveMode === "replace"
             ? activeReplaceTarget?.marker.id
             : customId,
-        currentMarkdown,
+        currentMarkdown: getCurrentMarkdown
+          ? getCurrentMarkdown()
+          : latestMarkdownRef.current,
+        getCurrentMarkdown: () =>
+          getCurrentMarkdown ? getCurrentMarkdown() : latestMarkdownRef.current,
         offset: getCursorOffset?.(),
+        getCursorOffset,
       });
     } finally {
       setBusy(false);
@@ -226,10 +239,10 @@ export function InteractiveInsertPanel({
     activeReplaceTarget,
     blogId,
     caption,
-    currentMarkdown,
     customId,
     effectiveMode,
     file,
+    getCurrentMarkdown,
     getCursorOffset,
     onInserted,
     resetAll,

@@ -63,4 +63,32 @@ describe("Comments Collection", () => {
       ]),
     );
   });
+
+  it("keeps Comments collection indexes 1:1 aligned with the production migration", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const migrationSql = readFileSync(
+      resolve(
+        process.cwd(),
+        "src/payload/migrations/20261210_000000_add_comments_query_indexes.ts",
+      ),
+      "utf8",
+    );
+    expect(Comments.indexes).toEqual([
+      { fields: ["targetId", "targetType", "isDeleted", "createdAt"] },
+      { fields: ["parentId", "isDeleted", "createdAt"] },
+    ]);
+    expect(migrationSql).toContain(
+      'CREATE INDEX IF NOT EXISTS "targetId_targetType_isDeleted_createdAt_idx"',
+    );
+    expect(migrationSql).toContain(
+      'ON "comments" USING btree ("target_id", "target_type", "is_deleted", "created_at")',
+    );
+    expect(migrationSql).toContain(
+      'CREATE INDEX IF NOT EXISTS "parentId_isDeleted_createdAt_idx"',
+    );
+    expect(migrationSql).toContain(
+      'ON "comments" USING btree ("parent_id", "is_deleted", "created_at")',
+    );
+  });
 });

@@ -59,4 +59,63 @@ describeWithPostgres("blog series migration against PostgreSQL", () => {
     `);
     expect(constraints.rows).toEqual([{ confdeltype: "n" }]);
   });
+
+  it("executes the entire production migration chain cleanly on a brand-new empty PostgreSQL database", async () => {
+    if (!process.env.BLOG_AGENT_TEST_DATABASE_URL) return;
+    const { createIsolatedPostgresDatabase } = await import(
+      "../helpers/blogAgentPostgres"
+    );
+    const { migrations } = await import("@/payload/migrations");
+    const isolated = await createIsolatedPostgresDatabase();
+    try {
+      const isolatedDb = drizzle(isolated.pool);
+      for (const item of migrations) {
+        await item.up({ db: isolatedDb } as never);
+      }
+
+      const coreTables = await isolated.pool.query<{ table_name: string }>(`
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = 'public'
+          AND table_name IN (
+            'users', 'media', 'blog', 'blog_series', 'projects', 'projects_rels',
+            'comments', 'likes', 'page_views', 'home', 'site_settings', 'about', 'contact'
+          )
+        ORDER BY table_name
+      `);
+      expect(coreTables.rows.map((r) => r.table_name)).toEqual([
+        "about",
+        "blog",
+        "blog_series",
+        "comments",
+        "contact",
+        "home",
+        "likes",
+        "media",
+        "page_views",
+        "projects",
+        "projects_rels",
+        "site_settings",
+        "users",
+      ]);
+
+      const commentIndexes = await isolated.pool.query<{ indexname: string }>(`
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'comments'
+          AND indexname IN (
+            'targetId_targetType_isDeleted_createdAt_idx',
+            'parentId_isDeleted_createdAt_idx'
+          )
+        ORDER BY indexname
+      `);
+      expect(commentIndexes.rows.map((r) => r.indexname)).toEqual([
+        "parentId_isDeleted_createdAt_idx",
+        "targetId_targetType_isDeleted_createdAt_idx",
+      ]);
+    } finally {
+      await isolated.destroy();
+    }
+  }, 60_000);
 });

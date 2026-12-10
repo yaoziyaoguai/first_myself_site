@@ -7,9 +7,26 @@ import { updateArchiveQuery } from "@/lib/archiveNavigation";
 
 export function ArticleSearch() {
   const searchParams = useSearchParams();
-  const query = searchParams.get("q") ?? "";
+  const urlQuery = searchParams.get("q") ?? "";
+  // 维护本地草稿态与自发提交队列：本组件自身连续输入触发的异步 URL 回显不回写覆盖 draft，
+  // 仅外部筛选变更（如点击「清除筛选」或浏览器前进/后退）才重置输入框文本。
+  const [draft, setDraft] = useState(urlQuery);
+  const [syncedUrlQuery, setSyncedUrlQuery] = useState(urlQuery);
+  const [committedQueue, setCommittedQueue] = useState<string[]>([]);
   const [focused, setFocused] = useState(false);
+  const isComposingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  if (urlQuery !== syncedUrlQuery) {
+    setSyncedUrlQuery(urlQuery);
+    const matchIndex = committedQueue.indexOf(urlQuery);
+    if (matchIndex !== -1) {
+      setCommittedQueue(committedQueue.slice(matchIndex + 1));
+    } else {
+      setCommittedQueue([]);
+      setDraft(urlQuery);
+    }
+  }
 
   useEffect(() => {
     const scrollY = history.state?.articleArchiveScrollY;
@@ -20,11 +37,18 @@ export function ArticleSearch() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const clearQuery = () => {
+  const commitQuery = (value: string) => {
+    setCommittedQueue((queue) => [...queue.slice(-15), value]);
     updateArchiveQuery((params) => {
       params.delete("page");
-      params.delete("q");
+      if (value) params.set("q", value);
+      else params.delete("q");
     });
+  };
+
+  const clearQuery = () => {
+    setDraft("");
+    commitQuery("");
     inputRef.current?.focus();
   };
 
@@ -37,12 +61,27 @@ export function ArticleSearch() {
         id="article-search"
         type="search"
         placeholder="筛选标题、摘要或技术栈…"
-        value={query}
+        value={draft}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
+        onCompositionStart={() => {
+          isComposingRef.current = true;
+        }}
+        onCompositionEnd={(event) => {
+          isComposingRef.current = false;
+          const value = event.currentTarget.value;
+          setDraft(value);
+          commitQuery(value);
+        }}
         onKeyDown={(event) => {
+          if (
+            event.nativeEvent.isComposing ||
+            event.nativeEvent.keyCode === 229
+          ) {
+            return;
+          }
           if (event.key === "Escape") {
-            if (query) {
+            if (draft) {
               event.preventDefault();
               clearQuery();
             } else {
@@ -52,14 +91,13 @@ export function ArticleSearch() {
         }}
         onChange={(event) => {
           const value = event.target.value;
-          updateArchiveQuery((params) => {
-            params.delete("page");
-            if (value) params.set("q", value);
-            else params.delete("q");
-          });
+          setDraft(value);
+          if (!isComposingRef.current) {
+            commitQuery(value);
+          }
         }}
       />
-      {query ? (
+      {draft ? (
         <button
           type="button"
           className="archive-search-clear"

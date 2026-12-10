@@ -50,7 +50,10 @@ describe("Navbar", () => {
     expect(navigation).toHaveAttribute("data-hovering", "true");
     expect(navigation).toHaveAttribute("data-instant", "true");
 
+    // 单层 rAF 仍处于首次绘制之前，必须保持 data-instant；跨过第 2 帧后才恢复过渡动画
     frames.shift()!(16);
+    expect(navigation).toHaveAttribute("data-instant", "true");
+    frames.shift()!(32);
     expect(navigation).not.toHaveAttribute("data-instant");
 
     // Moving laterally to another item glides without re-setting data-instant
@@ -59,6 +62,12 @@ describe("Navbar", () => {
     expect(navigation).not.toHaveAttribute("data-instant");
 
     fireEvent.pointerLeave(navigation);
+    expect(navigation).not.toHaveAttribute("data-hovering");
+
+    // 键盘焦点离开导航栏后同样必须清理残留胶囊，避免永久停留在最后一项
+    fireEvent.focus(links[4]!);
+    expect(navigation).toHaveAttribute("data-hovering", "true");
+    fireEvent.blur(navigation, { relatedTarget: document.body });
     expect(navigation).not.toHaveAttribute("data-hovering");
   });
 

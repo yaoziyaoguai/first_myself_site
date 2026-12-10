@@ -84,4 +84,37 @@ describe("HeroOpticalStage", () => {
     while (callbacks.length > 0) callbacks.shift()!(32);
     expect(readout.textContent).toBe("VERNIER 0.01MM");
   });
+
+  it("does not overwrite bench readout with a stale hovered channel spec after mouse exit, and mounts channel plates lazily", () => {
+    const callbacks: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      callbacks.push(cb);
+      return callbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+
+    const { container } = render(<HeroOpticalStage directions={directions} />);
+    const stage = container.querySelector<HTMLElement>(".hero-optical-stage")!;
+    const readout = container.querySelector<HTMLElement>("[data-vernier-readout]")!;
+    const buttons = screen.getAllByRole("button");
+
+    // 初始首屏不提前挂载 3 张隐藏通道底板，避免与主图竞争带宽
+    expect(container.querySelectorAll(".hero-optical-channel-plate")).toHaveLength(0);
+
+    vi.spyOn(stage, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(100, 50, 400, 200),
+    );
+
+    fireEvent.pointerMove(stage, { pointerType: "mouse", clientX: 250, clientY: 120 });
+    fireEvent.pointerEnter(buttons[0]!, { pointerType: "mouse" });
+    expect(container.querySelectorAll(".hero-optical-channel-plate")).toHaveLength(1);
+    while (callbacks.length > 0) callbacks.shift()!(16);
+    expect(readout.textContent).toMatch(/^X[+-]/);
+
+    // 悬停通道后移出舞台：即使滞留 rAF 冲刷，读数也必须保持光学台默认规格而不是旧通道 λ 478NM
+    fireEvent.pointerLeave(stage, { pointerType: "mouse" });
+    while (callbacks.length > 0) callbacks.shift()!(32);
+    expect(stage).toHaveAttribute("data-channel", "bench");
+    expect(readout.textContent).toBe("VERNIER 0.01MM");
+  });
 });

@@ -50,6 +50,10 @@ export function HeroOpticalStage({
 }) {
   const [hovered, setHovered] = useState<DomainVisualKind | null>(null);
   const [pinned, setPinned] = useState<DomainVisualKind | null>(null);
+  // 仅在首次交互某个研究方向后再挂载对应通道底板，避免首屏同时并发下载 3 张不可见通道图抢占带宽
+  const [mountedChannels, setMountedChannels] = useState<
+    ReadonlyArray<DomainVisualKind>
+  >([]);
   const stageRef = useRef<HTMLDivElement>(null);
   const readoutRef = useRef<HTMLSpanElement>(null);
   const frameRef = useRef(0);
@@ -58,6 +62,13 @@ export function HeroOpticalStage({
 
   const activeChannel: OpticalChannel = hovered ?? pinned ?? "bench";
   const hud = CHANNEL_HUD[activeChannel];
+  const specRef = useRef(hud.spec);
+
+  const ensureChannelMounted = (domain: DomainVisualKind) => {
+    setMountedChannels((current) =>
+      current.includes(domain) ? current : [...current, domain],
+    );
+  };
 
   useEffect(
     () => () => {
@@ -71,6 +82,7 @@ export function HeroOpticalStage({
 
   // 当指针不在舞台内时，由本组件自身同步当前通道规格铭牌，避免跨组件 DOM 耦合
   useEffect(() => {
+    specRef.current = hud.spec;
     if (!pointerInsideRef.current && readoutRef.current) {
       readoutRef.current.textContent = hud.spec;
     }
@@ -85,7 +97,7 @@ export function HeroOpticalStage({
       if (!stage || !readout) return;
 
       if (!pointerInsideRef.current) {
-        readout.textContent = CHANNEL_HUD[hovered ?? pinned ?? "bench"].spec;
+        readout.textContent = specRef.current;
         return;
       }
 
@@ -106,11 +118,18 @@ export function HeroOpticalStage({
   };
 
   const handleStagePointerLeave = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === "mouse") {
-      setHovered(null);
-      pointerInsideRef.current = false;
-      scheduleVernierReadout();
+    if (event.pointerType !== "mouse") return;
+    pointerInsideRef.current = false;
+    if (frameRef.current !== 0) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = 0;
     }
+    const nextSpec = CHANNEL_HUD[pinned ?? "bench"].spec;
+    specRef.current = nextSpec;
+    if (readoutRef.current) {
+      readoutRef.current.textContent = nextSpec;
+    }
+    setHovered(null);
   };
 
   return (
@@ -133,7 +152,7 @@ export function HeroOpticalStage({
           className="hero-optical-plate"
           data-active={activeChannel === "bench"}
         />
-        {(["lineage", "eval", "harness"] as const).map((domain) => (
+        {mountedChannels.map((domain) => (
           <div
             key={domain}
             className="hero-optical-channel-plate domain-visual-plate"
@@ -159,10 +178,12 @@ export function HeroOpticalStage({
                 data-pinned={isPinned || undefined}
                 onPointerEnter={(event) => {
                   if (event.pointerType === "mouse") {
+                    ensureChannelMounted(domain);
                     setHovered(domain);
                   }
                 }}
                 onClick={() => {
+                  ensureChannelMounted(domain);
                   setPinned((current) => {
                     const next = current === domain ? null : domain;
                     if (next === null) setHovered(null);

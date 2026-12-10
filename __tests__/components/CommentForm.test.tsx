@@ -212,6 +212,7 @@ describe("CommentForm", () => {
       render(<CommentForm onSubmit={vi.fn()} />);
 
       const textarea = screen.getByPlaceholderText("写下你的评论...");
+      expect(textarea).not.toHaveAttribute("maxLength");
       const prefix = "测".repeat(998);
       fireEvent.change(textarea, { target: { value: prefix } });
       expect(textarea).toHaveValue(prefix);

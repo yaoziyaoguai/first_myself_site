@@ -397,4 +397,74 @@ describe("后台交互 HTML 本地预检、CRLF 偏移对齐与状态机稳健�
     );
     expect(screen.getByRole("button", { name: "上传并插入" })).toBeDisabled();
   });
+
+  it("上传互动图等待网络返回期间作者继续编辑正文时，合并结果完整保留新增正文且绝不回退旧快照", async () => {
+    const cleanFile = makeHtmlFile(
+      "concurrent.html",
+      "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>concurrent</p></body></html>\n",
+    );
+    const preflight = await preflightInteractiveHtmlFile(cleanFile);
+    expect(preflight.ok).toBe(true);
+    if (!preflight.ok) return;
+
+    let resolveUpload!: (res: Response) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveUpload = resolve;
+        }),
+    );
+
+    const onInserted = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <InteractiveInsertPanel
+        blogId={42}
+        currentMarkdown={"# 原始标题\n\n第一段"}
+        onInserted={onInserted}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "插入互动内容" }));
+    const fileInput = document.querySelector<HTMLInputElement>(
+      'input[type="file"]',
+    )!;
+    fireEvent.change(fileInput, { target: { files: [cleanFile] } });
+    await screen.findByText(/本地预检通过/);
+
+    await user.type(
+      screen.getByLabelText("标题（读者可见，必填）"),
+      "并发上传图解",
+    );
+    await user.click(screen.getByRole("button", { name: "上传并插入" }));
+    expect(screen.getByRole("button", { name: "上传中…" })).toBeDisabled();
+
+    // 上传请求在途期间，作者继续在正文编辑器中输入了新段落
+    rerender(
+      <InteractiveInsertPanel
+        blogId={42}
+        currentMarkdown={"# 原始标题\n\n第一段\n\n上传等待期间新增的关键结论段落"}
+        onInserted={onInserted}
+      />,
+    );
+
+    await act(async () => {
+      resolveUpload(
+        new Response(
+          JSON.stringify({
+            sha256: preflight.sha256,
+            byteLength: preflight.byteLength,
+            profileVersion: 1,
+          }),
+          { status: 201 },
+        ),
+      );
+    });
+
+    expect(onInserted).toHaveBeenCalledTimes(1);
+    const mergedMarkdown = onInserted.mock.calls[0]![0] as string;
+    expect(mergedMarkdown).toContain("上传等待期间新增的关键结论段落");
+    expect(mergedMarkdown).toContain(`"sha256":"${preflight.sha256}"`);
+    expect(mergedMarkdown).toContain(`"caption":"并发上传图解"`);
+  });
 });

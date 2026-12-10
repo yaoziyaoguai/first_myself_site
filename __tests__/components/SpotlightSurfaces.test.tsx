@@ -111,4 +111,37 @@ describe("SpotlightSurfaces", () => {
     expect(rightCard.style.getPropertyValue("--spot-opacity")).toBe("0");
     expect(stage.style.getPropertyValue("--stage-px")).toBe("0");
   });
+
+  it("short-circuits pointer tracking under prefers-reduced-motion and ignores hidden zero-sized cards", () => {
+    const callbacks: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      callbacks.push(cb);
+      return callbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true })),
+    );
+
+    const { container } = render(
+      <SpotlightSurfaces className="home-shell">
+        <div className="spotlight-card" data-testid="card" />
+      </SpotlightSurfaces>,
+    );
+    const card = container.querySelector<HTMLElement>("[data-testid='card']")!;
+
+    fireEvent.pointerMove(card, { pointerType: "mouse", clientX: 50, clientY: 50 });
+    expect(callbacks).toHaveLength(0);
+
+    // 取消减弱动态后，隐藏 Tab 中的零尺寸卡片（0x0）也应被跳过
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: false })),
+    );
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 0));
+    fireEvent.pointerMove(card, { pointerType: "mouse", clientX: 50, clientY: 50 });
+    callbacks.shift()!(16);
+    expect(card.style.getPropertyValue("--spot-opacity")).toBe("");
+  });
 });

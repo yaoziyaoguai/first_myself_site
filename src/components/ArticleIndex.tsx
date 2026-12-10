@@ -13,7 +13,6 @@ import {
   normalizeSearchHaystack,
   searchTerms,
 } from "@/lib/articleDiscovery";
-import { articleTitleTransitionName } from "@/lib/viewTransitions";
 
 export type ArticleIndexEntry = {
   id: string;
@@ -182,16 +181,7 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
                     <span>{article.readingTime}</span>
                   </span>
                   <span className="min-w-0">
-                    <span
-                      className="article-row-title"
-                      style={{
-                        viewTransitionName: articleTitleTransitionName(
-                          article.slug,
-                        ),
-                      }}
-                    >
-                      {article.title}
-                    </span>
+                    <span className="article-row-title">{article.title}</span>
                     <span className="article-row-excerpt">
                       {article.excerpt}
                     </span>

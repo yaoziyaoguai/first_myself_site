@@ -11,7 +11,11 @@ import {
 } from "@payloadcms/ui";
 import type { TextareaFieldClientComponent, StaticDescription } from "payload";
 
-import { ArticleCodeBlock, ArticleTable } from "@/components/ArticleBlocks";
+import {
+  ArticleCodeBlock,
+  ArticleTable,
+  readCodeBlockMeta,
+} from "@/components/ArticleBlocks";
 import { InteractiveHtmlEmbed } from "@/components/InteractiveHtmlEmbed";
 import { decorateArticleStructure } from "@/lib/articleStructure";
 import { markerFromElementProps } from "@/lib/interactive-html/ast";
@@ -142,11 +146,18 @@ const markdownComponents = {
   ol: ({ node, ...props }) => (
     <ol data-source-offset={sourceOffset(node)} {...props} />
   ),
-  pre: ({ node, children }) => (
-    <ArticleCodeBlock node={node!} sourceOffset={sourceOffset(node)}>
-      {children}
-    </ArticleCodeBlock>
-  ),
+  pre: ({ node, children }) => {
+    const { language, lineCount } = readCodeBlockMeta(node!);
+    return (
+      <ArticleCodeBlock
+        language={language}
+        lineCount={lineCount}
+        sourceOffset={sourceOffset(node)}
+      >
+        {children}
+      </ArticleCodeBlock>
+    );
+  },
   table: ({ node, children }) => (
     <ArticleTable sourceOffset={sourceOffset(node)}>{children}</ArticleTable>
   ),
@@ -436,7 +447,9 @@ export const MarkdownPreviewField: TextareaFieldClientComponent = ({
             onLoadCapture={handlePreviewLayoutChange}
           >
             {content.trim() ? (
-              renderMarkdown(tree, markdownComponents, embedComponent)
+              renderMarkdown(tree, markdownComponents, embedComponent, {
+                passNode: true,
+              })
             ) : (
               <div className="mpf-preview-empty">（无内容预览）</div>
             )}
@@ -447,6 +460,9 @@ export const MarkdownPreviewField: TextareaFieldClientComponent = ({
       <InteractiveInsertPanel
         blogId={documentId ?? null}
         currentMarkdown={content}
+        getCurrentMarkdown={() =>
+          normalizeMarkdownLineEndings(textareaRef.current?.value ?? content)
+        }
         disabled={readOnly}
         getCursorOffset={() => textareaRef.current?.selectionStart}
         onFocusRange={focusEditorRange}

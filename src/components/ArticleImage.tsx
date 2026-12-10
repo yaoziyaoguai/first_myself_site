@@ -11,6 +11,8 @@ import {
 import { Maximize2, X } from "lucide-react";
 
 const ZOOM_STEPS = [100, 185, 260] as const;
+const WHEEL_ZOOM_DELTA_THRESHOLD = 40;
+const WHEEL_ZOOM_COOLDOWN_MS = 180;
 
 export function ArticleImage({
   src,
@@ -20,6 +22,7 @@ export function ArticleImage({
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const wheelState = useRef({ delta: 0, lastStepAt: 0 });
   const dragState = useRef<{
     active: boolean;
     startX: number;
@@ -40,25 +43,48 @@ export function ArticleImage({
     setZoomIndex((current) => (current > 0 ? 0 : 1));
   };
 
-  // React 19 默认以 passive 绑定 onWheel，需用原生非 passive 监听拦截 Ctrl/触控板捏合缩放。
+  // React 19 默认以 passive 绑定 onWheel，需用原生非 passive 监听拦截 Ctrl/触控板捏合缩放；
+  // 累加 deltaY 并设置步进冷却，防止触控板高频小增量事件单次跳过 185% 直冲 260%。
   useEffect(() => {
     if (!open) return;
     const el = viewport.current;
     if (!el) return;
+    wheelState.current = { delta: 0, lastStepAt: 0 };
     const handleWheel = (event: globalThis.WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      setZoomIndex((current) => {
-        if (event.deltaY < 0) return Math.min(ZOOM_STEPS.length - 1, current + 1);
-        return Math.max(0, current - 1);
-      });
+      const now = Date.now();
+      const tracker = wheelState.current;
+      if (now - tracker.lastStepAt < WHEEL_ZOOM_COOLDOWN_MS) return;
+      if (
+        tracker.delta !== 0 &&
+        Math.sign(tracker.delta) !== Math.sign(event.deltaY)
+      ) {
+        tracker.delta = 0;
+      }
+      tracker.delta += event.deltaY;
+      if (Math.abs(tracker.delta) < WHEEL_ZOOM_DELTA_THRESHOLD) return;
+      const direction = tracker.delta < 0 ? 1 : -1;
+      tracker.delta = 0;
+      tracker.lastStepAt = now;
+      setZoomIndex((current) =>
+        Math.max(0, Math.min(ZOOM_STEPS.length - 1, current + direction)),
+      );
     };
     el.addEventListener("wheel", handleWheel, { passive: false });
     return () => el.removeEventListener("wheel", handleWheel);
   }, [open]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (!zoomed || event.button !== 0 || !viewport.current) return;
+    // 触摸设备保留原生 pan-x pan-y pinch-zoom 惯性滚动与双指缩放，不抢占指针捕获
+    if (
+      !zoomed ||
+      event.pointerType === "touch" ||
+      event.button !== 0 ||
+      !viewport.current
+    ) {
+      return;
+    }
     dragState.current = {
       active: true,
       startX: event.clientX,

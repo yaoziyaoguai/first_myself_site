@@ -191,4 +191,49 @@ describe("production migration deployment", () => {
     );
     expect(workflow).not.toContain("NEXT_PUBLIC_BLOG_AGENT_API_KEY");
   });
+
+  it("keeps .nvmrc aligned with CI, Docker, and package.json engines", () => {
+    const nvmrc = readFileSync(resolve(process.cwd(), ".nvmrc"), "utf8").trim();
+    const dockerfile = readFileSync(
+      resolve(process.cwd(), "docker/Dockerfile"),
+      "utf8",
+    );
+    const pkg = JSON.parse(
+      readFileSync(resolve(process.cwd(), "package.json"), "utf8"),
+    ) as { engines: { node: string } };
+
+    expect(nvmrc).toBe("22.23.5");
+    expect(dockerfile).toContain(`FROM node:${nvmrc}-alpine`);
+    expect(workflow).toContain(`node-version: '${nvmrc}'`);
+    expect(pkg.engines.node).toContain("^22.23.5");
+  });
+
+  it("bootstraps base Payload tables before altering columns in the initial production migration", () => {
+    const firstMigration = readFileSync(
+      resolve(
+        process.cwd(),
+        "src/payload/migrations/20260810_000000_add_configurable_content_columns.ts",
+      ),
+      "utf8",
+    );
+    const createProjectsIndex = firstMigration.indexOf(
+      'CREATE TABLE IF NOT EXISTS "projects"',
+    );
+    const createSettingsIndex = firstMigration.indexOf(
+      'CREATE TABLE IF NOT EXISTS "site_settings"',
+    );
+    const createBlogIndex = firstMigration.indexOf(
+      'CREATE TABLE IF NOT EXISTS "blog"',
+    );
+    const alterProjectsIndex = firstMigration.indexOf('ALTER TABLE "projects"');
+    const alterSettingsIndex = firstMigration.indexOf(
+      'ALTER TABLE "site_settings"',
+    );
+
+    expect(createProjectsIndex).toBeGreaterThan(-1);
+    expect(createSettingsIndex).toBeGreaterThan(-1);
+    expect(createBlogIndex).toBeGreaterThan(-1);
+    expect(alterProjectsIndex).toBeGreaterThan(createProjectsIndex);
+    expect(alterSettingsIndex).toBeGreaterThan(createSettingsIndex);
+  });
 });

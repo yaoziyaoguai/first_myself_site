@@ -29,6 +29,7 @@ import {
 } from "@/payload/backfillConfigurableContent";
 
 import * as readerFieldsMigration from "@/payload/migrations/20261122_000000_add_reader_fields_and_auth_timestamp";
+import * as commentsIndexesMigration from "@/payload/migrations/20261210_000000_add_comments_query_indexes";
 
 const castPayload = (mock: Record<string, unknown>): BasePayload =>
   mock as unknown as BasePayload;
@@ -101,6 +102,11 @@ describe("configurable portfolio content", () => {
         name: "20261122_000000_add_reader_fields_and_auth_timestamp",
         up: readerFieldsMigration.up,
         down: readerFieldsMigration.down,
+      },
+      {
+        name: "20261210_000000_add_comments_query_indexes",
+        up: commentsIndexesMigration.up,
+        down: commentsIndexesMigration.down,
       },
     ]);
   });

@@ -4,6 +4,14 @@ import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 
 const PROXIMITY_RADIUS_PX = 140;
 
+function prefersReducedMotion(): boolean {
+  return Boolean(
+    typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+}
+
 export function SpotlightSurfaces({
   children,
   className,
@@ -54,17 +62,19 @@ export function SpotlightSurfaces({
         return;
       }
 
-      // Phase 1: 集中批量读取所有几何布局（零 Array.from 额外拷贝，严格在任何 style 写入之前完成）
+      // Phase 1: 集中批量读取所有几何布局（严格在任何 style 写入之前完成）
       const cardBounds: DOMRect[] = new Array(cards.length);
       for (let i = 0; i < cards.length; i++) {
         cardBounds[i] = cards[i]!.getBoundingClientRect();
       }
       const stageRect = stage ? stage.getBoundingClientRect() : null;
 
-      // Phase 2: 集中批量写入 CSS 自定义属性，并对已归零的远距卡片短路跳过重复 CSSOM 写入
+      // Phase 2: 集中批量写入 CSS 自定义属性；跳过隐藏 Tab 中的零尺寸卡片及已归零远距卡片
       for (let i = 0; i < cards.length; i++) {
         const card = cards[i]!;
         const bounds = cardBounds[i]!;
+        if (bounds.width <= 0 && bounds.height <= 0) continue;
+
         const dx = Math.max(bounds.left - x, 0, x - bounds.right);
         const dy = Math.max(bounds.top - y, 0, y - bounds.bottom);
         const distance = Math.hypot(dx, dy);
@@ -96,8 +106,10 @@ export function SpotlightSurfaces({
     });
   };
 
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "mouse") return;
+  // 使用捕获阶段注册 rAF，保证本组件的纯 CSS 变量读写优先于子组件 HeroOpticalStage 的文本 DOM 更新，
+  // 杜绝同帧内「写 textContent -> 读 getBoundingClientRect()」的跨组件强制同步回流。
+  const onPointerMoveCapture = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse" || prefersReducedMotion()) return;
     pointerRef.current = {
       x: event.clientX,
       y: event.clientY,
@@ -116,7 +128,7 @@ export function SpotlightSurfaces({
     <div
       ref={containerRef}
       className={className}
-      onPointerMove={onPointerMove}
+      onPointerMoveCapture={onPointerMoveCapture}
       onPointerLeave={onPointerLeave}
     >
       {children}

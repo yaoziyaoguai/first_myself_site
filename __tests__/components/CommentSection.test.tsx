@@ -322,4 +322,55 @@ describe("CommentSection", () => {
     expect(screen.getByText(/\(2\)/)).toBeInTheDocument();
     expect(getCommentsSpy).not.toHaveBeenCalled();
   });
+
+  it("retries the same failed page instead of skipping ahead when clicking load more after an error", async () => {
+    const page2Comment = {
+      id: "p2-1",
+      content: "Page 2 comment",
+      authorName: "User P2",
+      createdAt: "2026-04-17T12:00:00.000Z",
+      targetId: "blog-1",
+      targetType: "blog" as const,
+      replies: [],
+    };
+    const getCommentsSpy = vi
+      .spyOn(commentsLib, "getComments")
+      .mockRejectedValueOnce(new Error("Transient network failure"))
+      .mockResolvedValueOnce({
+        docs: [page2Comment],
+        totalDocs: 25,
+        totalPages: 3,
+        page: 2,
+        hasNextPage: true,
+        hasPrevPage: true,
+      });
+
+    render(
+      <CommentSection
+        targetId="blog-1"
+        targetType="blog"
+        initialIsAdmin={false}
+        initialData={{
+          docs: [mockComments[0]!],
+          totalDocs: 25,
+          totalPages: 3,
+        }}
+      />,
+    );
+
+    // 第一次点击加载第 2 页失败
+    fireEvent.click(screen.getByText("加载更多评论"));
+    await waitFor(() => {
+      expect(screen.getByText(/加载评论失败/)).toBeInTheDocument();
+    });
+    expect(getCommentsSpy).toHaveBeenNthCalledWith(1, "blog-1", "blog", 10, 2);
+
+    // 再次点击必须重试第 2 页，绝不能跳到第 3 页
+    fireEvent.click(screen.getByText("加载更多评论"));
+    await waitFor(() => {
+      expect(screen.getByTestId("comment-p2-1")).toBeInTheDocument();
+    });
+    expect(getCommentsSpy).toHaveBeenNthCalledWith(2, "blog-1", "blog", 10, 2);
+    expect(screen.queryByText(/加载评论失败/)).not.toBeInTheDocument();
+  });
 });

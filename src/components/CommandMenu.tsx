@@ -24,13 +24,24 @@ let dialogLoadPromise: Promise<ComponentType<DialogComponentProps>> | null = nul
 function loadCommandDialog(): Promise<ComponentType<DialogComponentProps>> {
   if (cachedDialogComponent) return Promise.resolve(cachedDialogComponent);
   if (!dialogLoadPromise) {
-    dialogLoadPromise = import("./CommandMenuDialog").then((mod) => {
-      cachedDialogComponent = mod.CommandMenuDialog;
-      void mod.prefetchCommandArticles();
-      return mod.CommandMenuDialog;
-    });
+    dialogLoadPromise = import("./CommandMenuDialog")
+      .then((mod) => {
+        cachedDialogComponent = mod.CommandMenuDialog;
+        void mod.prefetchCommandArticles();
+        return mod.CommandMenuDialog;
+      })
+      .catch((error: unknown) => {
+        // 分包加载失败（如发版后旧 chunk 失效或瞬时断网）时必须清空缓存 Promise，避免永久锁死
+        dialogLoadPromise = null;
+        throw error;
+      });
   }
   return dialogLoadPromise;
+}
+
+export function resetCommandDialogLoaderForTesting(): void {
+  cachedDialogComponent = null;
+  dialogLoadPromise = null;
 }
 
 /**
@@ -46,12 +57,23 @@ export function CommandMenu({ routes }: { routes: readonly CommandRoute[] }) {
       () => cachedDialogComponent,
     );
 
+  const warmCommandDialog = useCallback(() => {
+    void loadCommandDialog().catch(() => {
+      // 悬停/聚焦预热失败保持静默，用户点击时会重新尝试拉取
+    });
+  }, []);
+
   const openMenu = useCallback(() => {
     setOpen(true);
     if (!cachedDialogComponent) {
-      void loadCommandDialog().then((Comp) => {
-        setDialogImpl(() => Comp);
-      });
+      void loadCommandDialog()
+        .then((Comp) => {
+          setDialogImpl(() => Comp);
+        })
+        .catch((error: unknown) => {
+          console.error("[CommandMenu] 加载命令面板分包失败:", error);
+          setOpen(false);
+        });
     } else if (!DialogImpl) {
       setDialogImpl(() => cachedDialogComponent);
     }
@@ -94,8 +116,8 @@ export function CommandMenu({ routes }: { routes: readonly CommandRoute[] }) {
         className="nav-search-trigger"
         aria-label="搜索文章"
         aria-expanded={open}
-        onPointerEnter={() => void loadCommandDialog()}
-        onFocus={() => void loadCommandDialog()}
+        onPointerEnter={warmCommandDialog}
+        onFocus={warmCommandDialog}
         onClick={openMenu}
       >
         <Search size={16} aria-hidden="true" />

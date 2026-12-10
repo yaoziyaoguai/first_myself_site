@@ -25,7 +25,7 @@ import {
 } from "react";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
 import { searchTerms } from "@/lib/articleDiscovery";
-import { flashHeadingTarget } from "@/lib/headingFlash";
+import { flashHeadingWhenVisible } from "@/lib/headingFlash";
 import { toggleSiteTheme } from "@/lib/siteTheme";
 
 export type CommandRoute = { href: string; label: string };
@@ -137,36 +137,6 @@ export function highlightMatch(text: string, rawQuery: string): ReactNode {
   );
 }
 
-function flashWhenVisible(target: HTMLElement, reducedMotion: boolean): void {
-  if (reducedMotion || typeof IntersectionObserver === "undefined") {
-    flashHeadingTarget(target);
-    return;
-  }
-
-  let settled = false;
-  let fallbackTimer = 0;
-  const observer = new IntersectionObserver(
-    (entries) => {
-      if (settled) return;
-      if (entries.some((entry) => entry.isIntersecting)) {
-        settled = true;
-        window.clearTimeout(fallbackTimer);
-        observer.disconnect();
-        flashHeadingTarget(target);
-      }
-    },
-    { threshold: 0.2 },
-  );
-  observer.observe(target);
-
-  fallbackTimer = window.setTimeout(() => {
-    if (settled) return;
-    settled = true;
-    observer.disconnect();
-    flashHeadingTarget(target);
-  }, 680);
-}
-
 let cachedArticlesPromise: Promise<SearchArticle[] | null> | null = null;
 
 export function prefetchCommandArticles(): Promise<SearchArticle[] | null> {
@@ -269,13 +239,20 @@ export function CommandMenuDialog({
   const hasCopilot = pageContext.path === pathname && pageContext.hasCopilot;
 
   const copyFeed = useCallback(async () => {
+    if (!navigator.clipboard?.writeText) {
+      setFeedback("当前环境不支持一键复制");
+      return;
+    }
     try {
       await navigator.clipboard.writeText(
         new URL("/rss.xml", location.origin).href,
       );
       setFeedback("已复制 RSS 地址");
     } catch (error) {
-      if (!(error instanceof DOMException) || error.name !== "NotAllowedError") {
+      if (
+        !(error instanceof DOMException) ||
+        (error.name !== "NotAllowedError" && error.name !== "SecurityError")
+      ) {
         throw error;
       }
       setFeedback("浏览器拒绝了复制权限");
@@ -407,7 +384,7 @@ export function CommandMenuDialog({
             block: "start",
           });
           target.focus({ preventScroll: true });
-          flashWhenVisible(target, reduced);
+          flashHeadingWhenVisible(target, reduced);
         });
         return;
       }
@@ -515,7 +492,13 @@ export function CommandMenuDialog({
                 setSelected(0);
               }}
               onKeyDown={(event) => {
-                if (entries.length === 0) return;
+                if (
+                  event.nativeEvent.isComposing ||
+                  event.nativeEvent.keyCode === 229 ||
+                  entries.length === 0
+                ) {
+                  return;
+                }
                 if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                   event.preventDefault();
                   const direction = event.key === "ArrowDown" ? 1 : -1;

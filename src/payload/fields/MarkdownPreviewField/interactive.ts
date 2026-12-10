@@ -69,8 +69,12 @@ export type UploadInput = {
   mode?: "insert" | "replace";
   /** 文章当前正文，用于解析已有块、生成不冲突 id 或定位原地替换区间。 */
   currentMarkdown: string;
+  /** 上传完成合并瞬间读取最新正文，防止网络等待期间作者在编辑器输入的内容被旧快照覆盖。 */
+  getCurrentMarkdown?: () => string;
   /** 插入位置（基于 LF 归一化正文的 UTF-16 偏移），insert 模式下默认追加到末尾。 */
   offset?: number;
+  /** 上传完成时若正文已发生编辑，用于读取最新光标位置。 */
+  getCursorOffset?: () => number | undefined;
 };
 
 export function normalizeMarkdownLineEndings(markdown: string): string {
@@ -342,6 +346,7 @@ export async function uploadAndInsert(
   });
   const usedIds = new Set(markers.map(({ marker }) => marker.id));
 
+  const requestedCustomId = mode === "insert" ? input.targetId?.trim() : undefined;
   let resolvedId: string;
   if (mode === "replace") {
     const targetId = input.targetId?.trim() ?? "";
@@ -356,26 +361,30 @@ export async function uploadAndInsert(
         message: `每篇文章最多 ${INTERACTIVE_HTML_LIMITS.maxBlocksPerArticle} 个互动块，请改用「更新已有块」`,
       };
     }
-    const customId = input.targetId?.trim();
-    if (customId) {
-      if (!INTERACTIVE_HTML_ID_PATTERN.test(customId)) {
+    if (requestedCustomId) {
+      if (!INTERACTIVE_HTML_ID_PATTERN.test(requestedCustomId)) {
         return {
           ok: false,
           message:
             "自定义 id 必须以小写字母开头，仅含小写字母、数字与短横线（最长 48 位）",
         };
       }
-      if (usedIds.has(customId)) {
+      if (usedIds.has(requestedCustomId)) {
         return {
           ok: false,
-          message: `互动块 id "${customId}" 已存在，请更换 id 或切换到「更新已有块」`,
+          message: `互动块 id "${requestedCustomId}" 已存在，请更换 id 或切换到「更新已有块」`,
         };
       }
-      resolvedId = customId;
+      resolvedId = requestedCustomId;
     } else {
       resolvedId = nextInteractiveId(normalizedMarkdown);
     }
   }
+
+  const initialOffset = Math.min(
+    Math.max(input.offset ?? normalizedMarkdown.length, 0),
+    normalizedMarkdown.length,
+  );
 
   const preflight = await preflightInteractiveHtmlFile(input.file);
   if (!preflight.ok) {
@@ -428,17 +437,21 @@ export async function uploadAndInsert(
     return { ok: false, message: "服务端返回的元数据与本地不一致，请重新上传" };
   }
 
-  const marker: InteractiveHtmlMarker = {
-    version: 1,
-    id: resolvedId,
-    sha256: preflight.sha256,
-    caption,
-    ...(summary ? { summary } : {}),
-  };
+  // 上传落库完成后重新读取编辑器最新正文，避免网络往返期间作者新增或修改的正文被旧快照覆盖。
+  const latestMarkdown = normalizeMarkdownLineEndings(
+    input.getCurrentMarkdown ? input.getCurrentMarkdown() : input.currentMarkdown,
+  );
 
   if (mode === "replace") {
+    const marker: InteractiveHtmlMarker = {
+      version: 1,
+      id: resolvedId,
+      sha256: preflight.sha256,
+      caption,
+      ...(summary ? { summary } : {}),
+    };
     const replaced = replaceMarkerInMarkdown(
-      normalizedMarkdown,
+      latestMarkdown,
       resolvedId,
       marker,
     );
@@ -455,13 +468,52 @@ export async function uploadAndInsert(
     };
   }
 
+  const latestMarkers = extractInteractiveMarkers(latestMarkdown, {
+    allowLocalPath: false,
+  }).markers;
+  if (latestMarkers.length >= INTERACTIVE_HTML_LIMITS.maxBlocksPerArticle) {
+    return {
+      ok: false,
+      message: `每篇文章最多 ${INTERACTIVE_HTML_LIMITS.maxBlocksPerArticle} 个互动块，请改用「更新已有块」`,
+    };
+  }
+  const latestUsedIds = new Set(latestMarkers.map(({ marker: item }) => item.id));
+  if (requestedCustomId && latestUsedIds.has(requestedCustomId)) {
+    return {
+      ok: false,
+      message: `互动块 id "${requestedCustomId}" 已存在，请更换 id 或切换到「更新已有块」`,
+    };
+  }
+  if (!requestedCustomId && latestUsedIds.has(resolvedId)) {
+    resolvedId = nextInteractiveId(latestMarkdown);
+  }
+
+  const marker: InteractiveHtmlMarker = {
+    version: 1,
+    id: resolvedId,
+    sha256: preflight.sha256,
+    caption,
+    ...(summary ? { summary } : {}),
+  };
+
+  let effectiveOffset: number;
+  if (latestMarkdown === normalizedMarkdown) {
+    effectiveOffset = initialOffset;
+  } else {
+    const before0 = normalizedMarkdown.slice(0, initialOffset);
+    const after0 = normalizedMarkdown.slice(initialOffset);
+    if (after0.length > 0 && latestMarkdown.endsWith(after0)) {
+      effectiveOffset = latestMarkdown.length - after0.length;
+    } else if (initialOffset < normalizedMarkdown.length && latestMarkdown.startsWith(before0)) {
+      effectiveOffset = initialOffset;
+    } else {
+      effectiveOffset = input.getCursorOffset?.() ?? latestMarkdown.length;
+    }
+  }
+
   const block = canonicalFence(marker);
-  // 统一在 normalizedMarkdown 上切片插入，彻底根除 CRLF 与 textarea LF 偏移失配劈裂正文的问题。
-  const inserted = insertAt(
-    normalizedMarkdown,
-    input.offset ?? normalizedMarkdown.length,
-    block,
-  );
+  // 统一在最新 LF 归一化正文上切片插入，同时消除 CRLF 偏移失配与异步上传正文覆盖。
+  const inserted = insertAt(latestMarkdown, effectiveOffset, block);
   return {
     ok: true,
     markdown: inserted.markdown,

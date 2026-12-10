@@ -40,39 +40,49 @@ export function CommentSection({
   const [loading, setLoading] = useState(() => initialData === undefined);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [page, setPage] = useState(1);
+  // 仅记录「已成功加载到的最高页码」；翻页请求失败时绝不提前递增，避免重试时跳过失败页。
+  const [loadedPage, setLoadedPage] = useState(() =>
+    initialData !== undefined ? 1 : 0,
+  );
   const [hasMore, setHasMore] = useState(
     () => (initialData ? initialData.totalPages > 1 : false),
   );
   const [totalCount, setTotalCount] = useState(
     () => initialData?.totalDocs ?? 0,
   );
+  const currentKey = `${targetType}:${targetId}`;
   const seededFirstPageKey = useRef(
-    initialData !== undefined ? `${targetType}:${targetId}` : null,
+    initialData !== undefined ? currentKey : null,
   );
-
-  // 若服务端已直出第 1 页评论，直接跳过首屏 GET /api/comments 瀑布请求，仅在翻页或未预注入时客户端拉取。
+  const activeTargetKeyRef = useRef(currentKey);
   useEffect(() => {
-    const currentKey = `${targetType}:${targetId}`;
-    if (page === 1 && seededFirstPageKey.current === currentKey) {
+    activeTargetKeyRef.current = currentKey;
+  }, [currentKey]);
+
+  // 若服务端已直出第 1 页评论，直接跳过首屏 GET /api/comments 瀑布请求；仅在未预注入或切换文章时拉取第 1 页。
+  useEffect(() => {
+    const key = `${targetType}:${targetId}`;
+    if (seededFirstPageKey.current === key) {
       return;
     }
 
     let cancelled = false;
+    setLoading(true);
+    setError(null);
 
-    async function loadComments() {
+    async function loadFirstPage() {
       try {
-        const result = await getComments(targetId, targetType, 10, page);
+        const result = await getComments(targetId, targetType, 10, 1);
         if (cancelled) return;
 
-        setComments((previous) =>
-          page === 1 ? result.docs : [...previous, ...result.docs],
-        );
+        setComments(result.docs);
+        setLoadedPage(1);
         setTotalCount(result.totalDocs);
-        setHasMore(result.totalPages > page);
+        setHasMore(result.totalPages > 1);
         setError(null);
       } catch (err) {
         if (cancelled) return;
+        setLoadedPage(0);
         setError("加载评论失败，请稍后重试");
         console.error("Failed to load comments:", err);
       } finally {
@@ -80,12 +90,12 @@ export function CommentSection({
       }
     }
 
-    void loadComments();
+    void loadFirstPage();
 
     return () => {
       cancelled = true;
     };
-  }, [targetId, targetType, page]);
+  }, [targetId, targetType]);
 
   const handleSubmitComment = async (
     content: string,
@@ -144,10 +154,30 @@ export function CommentSection({
     }
   };
 
-  const handleLoadMore = () => {
+  const handleLoadMore = async () => {
+    if (loading) return;
+    const nextPage = loadedPage + 1;
+    const requestKey = currentKey;
     setLoading(true);
     setError(null);
-    setPage((prev) => prev + 1);
+    try {
+      const result = await getComments(targetId, targetType, 10, nextPage);
+      if (activeTargetKeyRef.current !== requestKey) return;
+      setComments((previous) =>
+        nextPage === 1 ? result.docs : [...previous, ...result.docs],
+      );
+      setLoadedPage(nextPage);
+      setTotalCount(result.totalDocs);
+      setHasMore(result.totalPages > nextPage);
+    } catch (err) {
+      if (activeTargetKeyRef.current !== requestKey) return;
+      setError("加载评论失败，请稍后重试");
+      console.error("Failed to load comments:", err);
+    } finally {
+      if (activeTargetKeyRef.current === requestKey) {
+        setLoading(false);
+      }
+    }
   };
 
   const updateCommentReplies = (
@@ -208,7 +238,7 @@ export function CommentSection({
         </div>
       )}
 
-      {loading && page === 1 && (
+      {loading && loadedPage === 0 && (
         <div className="flex items-center justify-center py-8">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
@@ -234,7 +264,11 @@ export function CommentSection({
 
       {hasMore && (
         <div className="flex justify-center pt-4">
-          <Button variant="outline" onClick={handleLoadMore} disabled={loading}>
+          <Button
+            variant="outline"
+            onClick={() => void handleLoadMore()}
+            disabled={loading}
+          >
             {loading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

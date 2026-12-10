@@ -124,7 +124,6 @@ export function CommentForm({
           aria-label={compact ? "回复内容" : "评论内容"}
           placeholder="写下你的评论..."
           rows={compact ? 3 : 4}
-          maxLength={MAX_CHARS}
           className="annotation-deck__textarea"
           disabled={isSubmitting}
         />

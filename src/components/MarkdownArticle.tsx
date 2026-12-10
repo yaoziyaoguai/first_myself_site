@@ -157,25 +157,28 @@ export function getArticlePresentationCacheStats(): {
 }
 
 const components = {
-  h2: ({ node, id, ...props }) => {
-    void node;
+  h2: ({ id, ...props }) => (
+    <div className="article-heading">
+      <h2 {...props} id={id} />
+      <HeadingLink id={id!} />
+    </div>
+  ),
+  pre: ({ children, ...props }) => {
+    const attrs = props as Record<string, unknown>;
+    const language = String(attrs["data-language"] ?? "TEXT");
+    const lineCount = Number(attrs["data-lines"] ?? 1);
     return (
-      <div className="article-heading">
-        <h2 {...props} id={id} />
-        <HeadingLink id={id!} />
-      </div>
+      <ArticleCodeBlock
+        language={language}
+        lineCount={lineCount}
+        action={<CopyCodeButton />}
+      >
+        {children}
+      </ArticleCodeBlock>
     );
   },
-  pre: ({ children, node }) => (
-    <ArticleCodeBlock node={node!} action={<CopyCodeButton />}>
-      {children}
-    </ArticleCodeBlock>
-  ),
   table: ({ children }) => <ArticleTable>{children}</ArticleTable>,
-  "article-image": ({ node, ...props }) => {
-    void node;
-    return <ArticleImage {...props} />;
-  },
+  "article-image": (props) => <ArticleImage {...props} />,
 } satisfies Components & { "article-image": Components["img"] };
 
 function ArticleInteractiveHtmlEmbed(props: Record<string, unknown>) {

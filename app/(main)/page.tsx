@@ -21,11 +21,7 @@ import {
   findProjectsForViewer,
 } from "@/lib/visitorContentCache";
 import { formatSiteDate } from "@/lib/siteDate";
-import {
-  articleTitleTransitionName,
-  resolveDomainVisual,
-  seriesTitleTransitionName,
-} from "@/lib/viewTransitions";
+import { resolveDomainVisual } from "@/lib/viewTransitions";
 
 export const dynamic = "force-dynamic";
 
@@ -137,15 +133,7 @@ export default async function Home() {
                 <span>{featuredPost.readingTime}</span>
               )}
             </span>
-            <h2
-              style={{
-                viewTransitionName: articleTitleTransitionName(
-                  String(featuredPost.slug),
-                ),
-              }}
-            >
-              {featuredPost.title}
-            </h2>
+            <h2>{featuredPost.title}</h2>
             <span className="home-feature-excerpt">
               {summarizeExcerpt(featuredPost.excerpt, 150)}
             </span>
@@ -198,11 +186,6 @@ export default async function Home() {
                 <Link
                   prefetch={false}
                   href={`/blog/series/${featuredCollection.series.slug}`}
-                  style={{
-                    viewTransitionName: seriesTitleTransitionName(
-                      String(featuredCollection.series.slug),
-                    ),
-                  }}
                 >
                   {featuredCollection.series.title}
                 </Link>
@@ -278,16 +261,7 @@ export default async function Home() {
                   {formatSiteDate(post.publishedDate).replaceAll("-", ".")}
                 </time>
                 <span className="home-log-heading">
-                  <span
-                    className="home-log-title"
-                    style={{
-                      viewTransitionName: articleTitleTransitionName(
-                        String(post.slug),
-                      ),
-                    }}
-                  >
-                    {post.title}
-                  </span>
+                  <span className="home-log-title">{post.title}</span>
                   <span className="home-log-tags">
                     {articleTags(post.tags)
                       .slice(0, 2)

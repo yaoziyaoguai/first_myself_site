@@ -90,8 +90,9 @@ const nextConfig: NextConfig = {
         source: "/visuals/:path*",
         headers: [
           {
+            // 无内容 hash 的静态视觉图不设 1 年 immutable，避免更新图谱后旧访客长期无法重新校验
             key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
           },
         ],
       },

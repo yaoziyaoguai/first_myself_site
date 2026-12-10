@@ -1,9 +1,9 @@
+import "./article.css";
 import { ArticleBackLink } from "@/components/ArticleBackLink";
 import { notFound } from "next/navigation";
-import { headers } from "next/headers";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { cache } from "react";
+import { cache, Suspense } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -17,11 +17,7 @@ import {
   findSiteSettingsForViewer,
   findBlogPostsForViewer,
 } from "@/lib/visitorContentCache";
-import {
-  CommentSection,
-  type InitialCommentsData,
-} from "@/components/CommentSection";
-import { LikeButton } from "@/components/LikeButton";
+import { ArticleInteractions } from "@/components/ArticleInteractions";
 import { MarkdownArticle } from "@/components/MarkdownArticle";
 import { ArticleReadingNav } from "@/components/ArticleReadingNav";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
@@ -33,8 +29,7 @@ import { canShowBlogAgent } from "@/lib/blog-agent/config";
 import { articleTags, relatedArticles } from "@/lib/articleDiscovery";
 import type { ArticleCover } from "@/lib/articleStructure";
 import { resolveText } from "@/lib/contentFallback";
-import type { LikeStatus } from "@/lib/likes";
-import { deriveRequestIdentityFromHeaders } from "@/lib/requestIdentity";
+import { decodeRouteSlug } from "@/lib/routeSlug";
 import { formatSiteDate } from "@/lib/siteDate";
 import {
   buildArticleJsonLd,
@@ -46,7 +41,6 @@ import {
   sortSeriesArticles,
   type SeriesArticle,
 } from "@/lib/blogSeries";
-import { articleTitleTransitionName } from "@/lib/viewTransitions";
 
 export const dynamic = "force-dynamic";
 
@@ -94,43 +88,12 @@ async function renderLexicalArticleFallback(data: unknown) {
   );
 }
 
-async function prefetchArticleInteractions(
-  postId: string,
-  enabled: boolean,
-): Promise<{
-  initialLikeStatus?: LikeStatus;
-  initialComments?: InitialCommentsData;
-}> {
-  if (!enabled) return {};
-  try {
-    const reqHeaders = await headers();
-    const [{ getLikeStatus }, { getComments }] = await Promise.all([
-      import("@/lib/likes.server"),
-      import("@/lib/comments.server"),
-    ]);
-    const likePromise = process.env.PAYLOAD_SECRET
-      ? getLikeStatus(
-          postId,
-          "blog",
-          deriveRequestIdentityFromHeaders(reqHeaders),
-        ).catch(() => undefined)
-      : Promise.resolve(undefined);
-    const commentsPromise = getComments(postId, "blog", 10, 1).catch(
-      () => undefined,
-    );
-    const [initialLikeStatus, initialComments] = await Promise.all([
-      likePromise,
-      commentsPromise,
-    ]);
-    return { initialLikeStatus, initialComments };
-  } catch {
-    return {};
-  }
-}
-
-const getArticlePageData = cache(async (decodedSlug: string) => {
+const getArticlePageData = cache(async (rawSlug: string) => {
   const viewer = await getCurrentUser();
-  const post = await findBlogPostBySlugForViewer(viewer, decodedSlug);
+  const decodedSlug = decodeRouteSlug(rawSlug);
+  const post = decodedSlug
+    ? await findBlogPostBySlugForViewer(viewer, decodedSlug)
+    : null;
   return { viewer, post };
 });
 
@@ -184,13 +147,13 @@ export default async function BlogPostPage({ params }: PageProps) {
   );
   const series = populatedSeries(post.series);
 
-  // 单波全并行数据聚合：彻底消除合集末篇串行回查 publicIndex 的瀑布，并同步直出点赞与第 1 页评论
+  // 仅聚合可走访客缓存的数据；实时点赞/评论交由 <Suspense> 内的 ArticleInteractions 流式输出，
+  // 保障匿名缓存命中时文章首字节 0 阻塞 SQL。非合集文章首轮并行拉取公共索引，合集文章仅在末篇按需拉取。
   const [
     seriesResult,
     settings,
     projects,
-    publicIndex,
-    interactions,
+    initialPublicIndex,
     lexicalFallback,
   ] = await Promise.all([
     series
@@ -203,8 +166,7 @@ export default async function BlogPostPage({ params }: PageProps) {
       : null,
     findSiteSettingsForViewer(viewer),
     showPublicInteractions ? findProjectsForViewer(null, 50) : null,
-    findArticleIndexForViewer(null),
-    prefetchArticleInteractions(String(post.id), showPublicInteractions),
+    series ? null : findArticleIndexForViewer(null),
     markdownContent ? null : renderLexicalArticleFallback(post.content),
   ]);
 
@@ -222,6 +184,9 @@ export default async function BlogPostPage({ params }: PageProps) {
       : null;
 
   const shouldRecommend = !series || !nextArticle;
+  const publicIndex =
+    initialPublicIndex ??
+    (shouldRecommend ? await findArticleIndexForViewer(null) : null);
   const recommendations =
     shouldRecommend && publicIndex
       ? relatedArticles(
@@ -272,15 +237,7 @@ export default async function BlogPostPage({ params }: PageProps) {
             </Link>
           ) : null}
           <div className="flex items-start justify-between gap-4">
-            <h1
-              style={{
-                viewTransitionName: articleTitleTransitionName(
-                  String(post.slug),
-                ),
-              }}
-            >
-              {post.title}
-            </h1>
+            <h1>{post.title}</h1>
             {editUrl && (
               <a
                 href={editUrl}
@@ -451,31 +408,32 @@ export default async function BlogPostPage({ params }: PageProps) {
 
             <div className="article-afterword">
               <div>
-                <ShareActions
-                  url={`${SITE_URL}/blog/${post.slug}`}
-                  title={post.title}
-                  summary={post.excerpt}
-                >
-                  {showPublicInteractions && (
-                    <LikeButton
-                      targetId={String(post.id)}
-                      targetType="blog"
-                      initialStatus={interactions.initialLikeStatus}
-                      size="sm"
-                    />
-                  )}
-                </ShareActions>
-
                 {showPublicInteractions ? (
-                  <div className="mt-10">
-                    <CommentSection
-                      targetId={String(post.id)}
-                      targetType="blog"
+                  <Suspense
+                    fallback={
+                      <ShareActions
+                        url={`${SITE_URL}/blog/${encodeURIComponent(String(post.slug))}`}
+                        title={post.title}
+                        summary={post.excerpt}
+                      />
+                    }
+                  >
+                    <ArticleInteractions
+                      key={String(post.id)}
+                      postId={String(post.id)}
+                      shareUrl={`${SITE_URL}/blog/${encodeURIComponent(String(post.slug))}`}
+                      shareTitle={post.title}
+                      shareSummary={post.excerpt}
                       initialIsAdmin={admin}
-                      initialData={interactions.initialComments}
                     />
-                  </div>
-                ) : null}
+                  </Suspense>
+                ) : (
+                  <ShareActions
+                    url={`${SITE_URL}/blog/${encodeURIComponent(String(post.slug))}`}
+                    title={post.title}
+                    summary={post.excerpt}
+                  />
+                )}
 
                 <aside className="mt-14 grid gap-4 border-y border-border py-7 sm:grid-cols-[8rem_1fr]">
                   <h2 className="font-sans text-lg font-medium">关于作者</h2>

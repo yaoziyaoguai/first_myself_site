@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { List } from "lucide-react";
-import { flashHeadingTarget } from "@/lib/headingFlash";
+import { flashHeadingWhenVisible } from "@/lib/headingFlash";
 
 type Section = { id: string; title: string; nested: boolean };
 
@@ -10,10 +10,13 @@ type Section = { id: string; title: string; nested: boolean };
 export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
   const [sections, setSections] = useState<Section[]>([]);
   const [active, setActive] = useState(0);
-  const [progress, setProgress] = useState(0);
   const disclosure = useRef<HTMLDetailsElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const minimap = useRef<HTMLDivElement>(null);
   const laser = useRef<HTMLSpanElement>(null);
+  const progressRef = useRef<HTMLProgressElement>(null);
+  const percentRef = useRef<HTMLSpanElement>(null);
+  const lastPercentRef = useRef(0);
   const currentIndex = Math.min(active, Math.max(0, sections.length - 1));
 
   useEffect(() => {
@@ -30,17 +33,22 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
 
     function update() {
       frame = 0;
+      // Phase 1: 集中批量读取几何信息，严格在任何 DOM/style 写入前完成，避免强制同步回流
       const scrollY = window.scrollY;
-      const travel = Math.max(
-        1,
-        content.getBoundingClientRect().bottom + scrollY - window.innerHeight,
-      );
+      const contentBottom = content.getBoundingClientRect().bottom;
+      const navHeight = nav.getBoundingClientRect().height;
+      const threshold = navHeight + 64;
+      let activeIndex = -1;
+      for (let i = headings.length - 1; i >= 0; i -= 1) {
+        if (headings[i]!.getBoundingClientRect().top <= threshold) {
+          activeIndex = i;
+          break;
+        }
+      }
+
+      const travel = Math.max(1, contentBottom + scrollY - window.innerHeight);
       const exactRatio = Math.min(1, Math.max(0, scrollY / travel));
-      laser.current?.style.setProperty(
-        "--reading-progress",
-        exactRatio.toFixed(4),
-      );
-      setProgress(Math.round(100 * exactRatio));
+      const nextPercent = Math.round(100 * exactRatio);
 
       if (scrollY <= 0 || scrollY >= travel) {
         dockHidden = false;
@@ -52,14 +60,24 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
         peakY = scrollY;
       }
       previousY = scrollY;
-      shell.toggleAttribute("data-dock-hidden", dockHidden);
 
-      const navHeight = nav.getBoundingClientRect().height;
-      const index = headings.findLastIndex(
-        (heading) => heading.getBoundingClientRect().top <= navHeight + 64,
+      // Phase 2: 集中写入，进度条与百分比直写 DOM ref，避免每滚 1% 触发整棵目录树重渲染
+      laser.current?.style.setProperty(
+        "--reading-progress",
+        exactRatio.toFixed(4),
       );
-      setActive(Math.max(0, index));
+      if (progressRef.current) {
+        progressRef.current.value = nextPercent;
+        progressRef.current.setAttribute("value", String(nextPercent));
+      }
+      if (percentRef.current && nextPercent !== lastPercentRef.current) {
+        percentRef.current.textContent = `READ ${nextPercent}%`;
+      }
+      lastPercentRef.current = nextPercent;
+      shell.toggleAttribute("data-dock-hidden", dockHidden);
+      setActive(Math.max(0, activeIndex));
     }
+
     function schedule() {
       if (!frame) frame = requestAnimationFrame(update);
     }
@@ -89,6 +107,9 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
   useLayoutEffect(() => {
     const map = minimap.current;
     if (!map) return;
+    if (percentRef.current) {
+      percentRef.current.textContent = `READ ${lastPercentRef.current}%`;
+    }
     const link = map.querySelectorAll<HTMLElement>("a")[currentIndex];
     if (!link) return;
     function positionCursor() {
@@ -99,6 +120,26 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
       );
     }
     positionCursor();
+
+    // 长文章目录超出桌面粘性视口时，将当前激活章节滚回目录可视区
+    const viewport = viewportRef.current;
+    if (viewport && viewport.scrollHeight > viewport.clientHeight) {
+      const linkTop = link.offsetTop;
+      const linkBottom = linkTop + link.offsetHeight;
+      if (
+        linkTop < viewport.scrollTop + 24 ||
+        linkBottom > viewport.scrollTop + viewport.clientHeight - 24
+      ) {
+        const reduced = Boolean(
+          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+        );
+        link.scrollIntoView?.({
+          block: "nearest",
+          behavior: reduced ? "auto" : "smooth",
+        });
+      }
+    }
+
     const observer = new ResizeObserver(positionCursor);
     observer.observe(map);
     return () => observer.disconnect();
@@ -119,7 +160,7 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
               if (disclosure.current) disclosure.current.open = false;
               const target = document.getElementById(section.id);
               target?.focus({ preventScroll: true });
-              flashHeadingTarget(target);
+              flashHeadingWhenVisible(target);
             }}
           >
             {section.title}
@@ -132,9 +173,10 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
   return (
     <>
       <progress
+        ref={progressRef}
         className="reading-progress"
         max={100}
-        value={progress}
+        value={0}
         aria-label="阅读进度"
       />
       <span
@@ -152,14 +194,14 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
                 {String(sections.length).padStart(2, "0")}
               </span>
             </p>
-            <div className="reading-nav-viewport">
+            <div ref={viewportRef} className="reading-nav-viewport">
               <div className="reading-nav-minimap" ref={minimap}>
                 <span className="reading-nav-cursor" aria-hidden="true" />
                 {links}
               </div>
             </div>
             <div className="reading-nav-footer">
-              <span>READ {progress}%</span>
+              <span ref={percentRef}>READ 0%</span>
               <a href="#blog-article-top" className="reading-nav-top">
                 回到顶部 ↑
               </a>

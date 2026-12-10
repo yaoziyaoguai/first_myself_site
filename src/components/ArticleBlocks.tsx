@@ -4,33 +4,47 @@ import { CodeExpandGate } from "@/components/CodeExpandGate";
 
 const COLLAPSE_THRESHOLD_LINES = 36;
 
+/**
+ * 在渲染阶段即把 HAST <pre> 的标量元数据抽离为纯原始值，
+ * 避免生产 JSX 缓存通过 React props.node 间接钉住整棵 Shiki HAST 代码子树。
+ */
+export function readCodeBlockMeta(node: Element): {
+  language: string;
+  lineCount: number;
+} {
+  return {
+    language: String(node.properties["data-language"] ?? "TEXT"),
+    lineCount: Number(node.properties["data-lines"] ?? 1),
+  };
+}
+
 export function ArticleCodeBlock({
-  node,
+  language,
+  lineCount,
   children,
   action,
   sourceOffset,
 }: {
-  node: Element;
+  language: string;
+  lineCount: number;
   children: ReactNode;
   action?: ReactNode;
   sourceOffset?: number;
 }) {
-  const languageText = String(node.properties["data-language"] ?? "TEXT");
-  const lineCount = Number(node.properties["data-lines"] ?? 1);
   // 仅在前台阅读器（传入了复制 action）对超长代码块默认折叠，后台双栏预览保持全展开以对齐滚动锚点。
   const collapsible = Boolean(action) && lineCount > COLLAPSE_THRESHOLD_LINES;
 
   return (
     <div
       className="article-code"
-      data-lang={languageText.toLowerCase()}
+      data-lang={language.toLowerCase()}
       data-collapsible={collapsible ? "true" : undefined}
       data-source-offset={sourceOffset}
     >
       <div className="article-code-toolbar">
         <span className="article-code-lang">
           <i className="article-code-lang-dot" aria-hidden="true" />
-          {languageText}
+          {language}
         </span>
         <span>{lineCount} 行</span>
         {action}
