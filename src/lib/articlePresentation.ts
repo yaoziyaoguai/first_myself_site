@@ -7,7 +7,7 @@ import {
 } from "shiki";
 import {
   decorateArticleStructure,
-  type ArticleCover,
+  type ArticleImageMetadata,
   type CodeFenceDecoration,
 } from "./articleStructure";
 
@@ -154,9 +154,9 @@ export function getHighlightCacheStats(): {
 
 export async function prepareArticlePresentation(
   tree: Root,
-  cover?: ArticleCover,
+  images?: readonly ArticleImageMetadata[],
 ) {
-  const fences = decorateArticleStructure(tree, cover).filter(
+  const fences = decorateArticleStructure(tree, images).filter(
     (fence): fence is CodeFenceDecoration & { language: BundledLanguage } =>
       Object.hasOwn(bundledLanguages, fence.language),
   );

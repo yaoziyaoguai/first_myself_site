@@ -1,3 +1,4 @@
+import { installArchiveHistory } from "../helpers/archiveRouter";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,9 +11,7 @@ import {
   consumeArchiveReturn,
 } from "@/lib/archiveNavigation";
 
-vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+vi.mock("next/navigation", () => import("../helpers/archiveRouter"));
 
 vi.mock("next/link", () => ({
   useLinkStatus: () => ({ pending: false }),
@@ -40,6 +39,7 @@ vi.mock("next/link", () => ({
 }));
 
 beforeEach(() => {
+  installArchiveHistory();
   window.sessionStorage.clear();
   window.history.replaceState(null, "", "/blog");
 });
@@ -67,14 +67,16 @@ const articles: ArticleIndexEntry[] = [
   },
 ];
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 describe("ArticleIndex", () => {
   it("filters locally and restores the full list without changing article URLs", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<ArticleIndex articles={articles} />);
+    render(<ArticleIndex articles={articles} />);
     await user.click(screen.getByRole("button", { name: "Agent [1]" }));
     expect(location.search).toBe("?tag=Agent");
-    rerender(<ArticleIndex articles={articles} />);
     expect(screen.getByRole("link", { name: /执行边界/ })).toHaveAttribute(
       "href",
       "/blog/runtime",
@@ -84,20 +86,18 @@ describe("ArticleIndex", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("1 篇文章");
     await user.click(screen.getByRole("button", { name: "全部 [2]" }));
-    rerender(<ArticleIndex articles={articles} />);
     expect(screen.getByRole("link", { name: /数据管道/ })).toBeInTheDocument();
   });
 
   it("keeps a selected extra topic visible when the topic list is collapsed", async () => {
     const user = userEvent.setup();
     const extra = [{ ...articles[0], tags: ["A", "B", "C", "D", "E", "F", "G"] }];
-    const { rerender } = render(<ArticleIndex articles={extra} />);
+    render(<ArticleIndex articles={extra} />);
     expect(
       screen.queryByRole("button", { name: "G [1]" }),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "更多主题 +" }));
     await user.click(screen.getByRole("button", { name: "G [1]" }));
-    rerender(<ArticleIndex articles={extra} />);
     await user.click(screen.getByRole("button", { name: "收起主题 −" }));
     expect(screen.getByRole("button", { name: "G [1]" })).toHaveAttribute(
       "aria-pressed",
@@ -112,6 +112,21 @@ describe("ArticleIndex", () => {
     expect(screen.getByRole("heading", { name: "2026" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /执行边界/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /数据管道/ })).not.toBeInTheDocument();
+  });
+
+  it("reveals the next page on click and resets the page when a tag is selected", async () => {
+    const user = userEvent.setup();
+    const manyArticles = Array.from({ length: 26 }, (_, i) => ({
+      ...articles[i % 2], id: String(i), slug: `post-${i}`, title: `文章 ${i}`,
+    }));
+    render(<ArticleIndex articles={manyArticles} />);
+    expect(screen.getAllByRole("link")).toHaveLength(25);
+    await user.click(screen.getByRole("button", { name: /加载更多文章/ }));
+    expect(screen.getAllByRole("link")).toHaveLength(26);
+    expect(screen.queryByRole("button", { name: /加载更多文章/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Agent [13]" }));
+    expect(screen.getAllByRole("link")).toHaveLength(13);
+    expect(window.location.search).toBe("?tag=Agent");
   });
 
   it("encodes Chinese, percent, literal-%20, and hash slugs once and pairs rememberArchiveLocation cleanly", () => {

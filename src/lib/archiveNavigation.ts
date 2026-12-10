@@ -1,9 +1,18 @@
 let archiveReturn: { pathname: string; search: string } | undefined;
 
+// Next 会给应用发起的 history 写入补齐路由状态。传回它自己的标记会跳过订阅通知。
+export function archiveHistoryState() {
+  const state = history.state;
+  return {
+    articleArchiveScrollY: state?.articleArchiveScrollY,
+    articleArchiveReturn: state?.articleArchiveReturn,
+  };
+}
+
 export function updateArchiveQuery(update: (params: URLSearchParams) => void) {
   const url = new URL(window.location.href);
   update(url.searchParams);
-  window.history.replaceState(window.history.state, "", url);
+  window.history.replaceState(archiveHistoryState(), "", url);
 }
 
 export function rememberArchiveLocation(pathname: string) {

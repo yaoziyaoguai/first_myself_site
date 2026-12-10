@@ -6,10 +6,10 @@ describe("CommentForm", () => {
   it("should render form elements", () => {
     render(<CommentForm onSubmit={vi.fn()} />);
 
-    expect(screen.getByPlaceholderText("写下你的评论...")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "评论内容" })).toHaveAttribute("name", "content");
     expect(screen.getByText("发表评论")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("匿名用户")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("your@email.com")).toBeInTheDocument();
+    expect(screen.getByLabelText("昵称（可选）")).toHaveAttribute("name", "authorName");
+    expect(screen.getByLabelText("邮箱（可选，不公开）")).toHaveAttribute("name", "authorEmail");
   });
 
   it("should render in compact mode", () => {

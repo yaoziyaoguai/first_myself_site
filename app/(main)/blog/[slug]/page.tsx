@@ -27,7 +27,7 @@ import { HashAnchorScroller } from "@/components/HashAnchorScroller";
 import { SITE_URL, siteDefaults } from "@/content/siteDefaults";
 import { canShowBlogAgent } from "@/lib/blog-agent/config";
 import { articleTags, relatedArticles } from "@/lib/articleDiscovery";
-import type { ArticleCover } from "@/lib/articleStructure";
+import type { ArticleImageMetadata } from "@/lib/articleStructure";
 import { resolveText } from "@/lib/contentFallback";
 import { decodeRouteSlug } from "@/lib/routeSlug";
 import { formatSiteDate } from "@/lib/siteDate";
@@ -50,7 +50,7 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
-function readCoverImage(value: unknown): ArticleCover | undefined {
+function readArticleImage(value: unknown): ArticleImageMetadata | undefined {
   if (
     !value ||
     typeof value !== "object" ||
@@ -121,7 +121,7 @@ export async function generateMetadata({
     description,
     publishedDate: post.publishedDate,
     updatedAt: post.updatedAt,
-    imageUrl: readCoverImage(post.coverImage)?.url,
+    imageUrl: readArticleImage(post.coverImage)?.url,
     publicImage: post.status === "published" && post.visibility === "public",
     tags: articleTags(post.tags),
   });
@@ -142,6 +142,9 @@ export default async function BlogPostPage({ params }: PageProps) {
   const tags = articleTags(post.tags);
   const dateStr = formatSiteDate(post.publishedDate).replaceAll("-", ".");
   const showPublicInteractions = canUsePublicInteractions(post.visibility);
+  const cover = readArticleImage(post.coverImage);
+  const attachments = Array.isArray(post.attachments) ? post.attachments : [];
+  const images = [cover, ...attachments.map(readArticleImage)].filter((image) => image !== undefined);
   const markdownContent =
     typeof post.contentMarkdown === "string" ? post.contentMarkdown.trim() : "";
   const showBlogAgent = Boolean(
@@ -209,7 +212,7 @@ export default async function BlogPostPage({ params }: PageProps) {
     description: post.excerpt || siteDefaults.blog.description,
     publishedDate: post.publishedDate,
     updatedAt: post.updatedAt,
-    imageUrl: readCoverImage(post.coverImage)?.url,
+    imageUrl: cover?.url,
     tags: articleTags(post.tags),
   });
 
@@ -322,7 +325,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                 <MarkdownArticle
                   markdown={markdownContent}
                   title={String(post.title)}
-                  cover={readCoverImage(post.coverImage)}
+                  images={images}
                   blogId={String(post.id)}
                   interactiveMode={
                     post.status === "published" && post.visibility === "public"
@@ -450,9 +453,15 @@ export default async function BlogPostPage({ params }: PageProps) {
                       <Link className="text-link" href="/projects">
                         查看开源实验 →
                       </Link>
-                      <Link className="text-link" href="/rss.xml">
+                      <a
+                        className="text-link"
+                        href="/rss.xml"
+                        type="application/rss+xml"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
                         RSS 订阅
-                      </Link>
+                      </a>
                     </div>
                   </div>
                 </aside>

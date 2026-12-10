@@ -4,6 +4,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { LibraryBig, List } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
+import { archiveHistoryState } from "@/lib/archiveNavigation";
 
 export function ArticleArchive({
   articles,
@@ -53,7 +54,7 @@ export function ArticleArchive({
         else url.searchParams.delete("view");
         url.hash = "";
         if (url.href !== window.location.href) {
-          window.history.pushState(window.history.state, "", url);
+          window.history.pushState(archiveHistoryState(), "", url);
         }
       }}
     >
