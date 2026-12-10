@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { CommentSection } from "@/components/CommentSection";
 import * as commentsLib from "@/lib/comments";
 import * as authLib from "@/lib/auth";
@@ -74,10 +74,8 @@ describe("CommentSection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Mock isAdmin
     vi.spyOn(authLib, "isAdmin").mockResolvedValue(false);
 
-    // Mock getComments
     vi.spyOn(commentsLib, "getComments").mockResolvedValue({
       docs: mockComments,
       totalDocs: 2,
@@ -323,7 +321,45 @@ describe("CommentSection", () => {
     expect(getCommentsSpy).not.toHaveBeenCalled();
   });
 
-  it("retries the same failed page instead of skipping ahead when clicking load more after an error", async () => {
+  it("provides a retry button in the error alert when client page-1 load fails (sequence [1, 1])", async () => {
+    const getCommentsSpy = vi
+      .spyOn(commentsLib, "getComments")
+      .mockRejectedValueOnce(new Error("First page failed"))
+      .mockResolvedValueOnce({
+        docs: mockComments,
+        totalDocs: 2,
+        totalPages: 1,
+        page: 1,
+        hasNextPage: false,
+        hasPrevPage: false,
+      });
+
+    render(
+      <CommentSection
+        targetId="blog-1"
+        targetType="blog"
+        initialIsAdmin={false}
+      />,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/加载评论失败/);
+    const retryBtn = within(alert).getByRole("button", { name: "重试" });
+
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("comment-1")).toBeInTheDocument();
+      expect(screen.getByTestId("comment-2")).toBeInTheDocument();
+    });
+    expect(
+      getCommentsSpy.mock.calls.map((call) => call[3]),
+    ).toEqual([1, 1]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId(/^comment-(1|2)$/)).toHaveLength(2);
+  });
+
+  it("retries failed page-2 load via the alert retry button (sequence [2, 2]) without duplicating existing comments", async () => {
     const page2Comment = {
       id: "p2-1",
       content: "Page 2 comment",
@@ -337,7 +373,7 @@ describe("CommentSection", () => {
       .spyOn(commentsLib, "getComments")
       .mockRejectedValueOnce(new Error("Transient network failure"))
       .mockResolvedValueOnce({
-        docs: [page2Comment],
+        docs: [mockComments[0]!, page2Comment],
         totalDocs: 25,
         totalPages: 3,
         page: 2,
@@ -358,19 +394,20 @@ describe("CommentSection", () => {
       />,
     );
 
-    // 第一次点击加载第 2 页失败
     fireEvent.click(screen.getByText("加载更多评论"));
-    await waitFor(() => {
-      expect(screen.getByText(/加载评论失败/)).toBeInTheDocument();
-    });
-    expect(getCommentsSpy).toHaveBeenNthCalledWith(1, "blog-1", "blog", 10, 2);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/加载评论失败/);
 
-    // 再次点击必须重试第 2 页，绝不能跳到第 3 页
-    fireEvent.click(screen.getByText("加载更多评论"));
+    fireEvent.click(within(alert).getByRole("button", { name: "重试" }));
     await waitFor(() => {
       expect(screen.getByTestId("comment-p2-1")).toBeInTheDocument();
     });
-    expect(getCommentsSpy).toHaveBeenNthCalledWith(2, "blog-1", "blog", 10, 2);
-    expect(screen.queryByText(/加载评论失败/)).not.toBeInTheDocument();
+    expect(
+      getCommentsSpy.mock.calls.map((call) => call[3]),
+    ).toEqual([2, 2]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // 即使后端分页在并发插入下重返回了第 1 页已存在的 comment-1，前端也绝不重复渲染
+    expect(screen.getAllByTestId("comment-1")).toHaveLength(1);
+    expect(screen.getAllByTestId("comment-p2-1")).toHaveLength(1);
   });
 });

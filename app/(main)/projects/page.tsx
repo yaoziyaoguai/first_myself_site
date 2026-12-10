@@ -7,6 +7,7 @@ import { projectLifecycle, ProjectStatus } from "@/components/ProjectStatus";
 import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { siteDefaults } from "@/content/siteDefaults";
 import { getCurrentUser } from "@/lib/auth";
+import { articlePath } from "@/lib/discovery";
 import {
   findArticleIndexForViewer,
   findProjectsForViewer,
@@ -143,7 +144,7 @@ export default async function ProjectsPage() {
                         <Link
                           className="text-link gap-3"
                           prefetch={false}
-                          href={`/blog/${post.slug}`}
+                          href={articlePath(String(post.slug))}
                         >
                           {post.title}
                           <ArticleLinkFeedback compact iconSize={14} />

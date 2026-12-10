@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
+import { articlePath } from "@/lib/discovery";
 import { findArticleIndexForViewer } from "@/lib/visitorContentCache";
 
 export default async function NotFound() {
@@ -37,7 +38,7 @@ export default async function NotFound() {
                 <Link
                   prefetch={false}
                   className="group flex min-h-12 items-center justify-between gap-4 py-3 text-sm font-medium transition-colors hover:text-brand-ink"
-                  href={`/blog/${post.slug}`}
+                  href={articlePath(String(post.slug))}
                 >
                   <span className="flex items-baseline gap-3">
                     <span

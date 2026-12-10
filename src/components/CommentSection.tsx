@@ -75,6 +75,7 @@ export function CommentSection({
         const result = await getComments(targetId, targetType, 10, 1);
         if (cancelled) return;
 
+        seededFirstPageKey.current = key;
         setComments(result.docs);
         setLoadedPage(1);
         setTotalCount(result.totalDocs);
@@ -163,9 +164,25 @@ export function CommentSection({
     try {
       const result = await getComments(targetId, targetType, 10, nextPage);
       if (activeTargetKeyRef.current !== requestKey) return;
-      setComments((previous) =>
-        nextPage === 1 ? result.docs : [...previous, ...result.docs],
-      );
+      if (nextPage === 1) {
+        seededFirstPageKey.current = requestKey;
+      }
+      setComments((previous) => {
+        if (nextPage === 1 && previous.length === 0) {
+          return result.docs;
+        }
+        const incomingIds = new Set(result.docs.map((item) => item.id));
+        const seenIds = new Set(previous.map((item) => item.id));
+        return nextPage === 1
+          ? [
+              ...result.docs,
+              ...previous.filter((item) => !incomingIds.has(item.id)),
+            ]
+          : [
+              ...previous,
+              ...result.docs.filter((item) => !seenIds.has(item.id)),
+            ];
+      });
       setLoadedPage(nextPage);
       setTotalCount(result.totalDocs);
       setHasMore(result.totalPages > nextPage);
@@ -232,9 +249,31 @@ export function CommentSection({
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-md bg-destructive/10 px-4 py-3 text-destructive">
-          <AlertCircle className="h-4 w-4" />
-          <span className="text-sm">{error}</span>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-destructive/10 px-4 py-3 text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span className="text-sm">{error}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleLoadMore()}
+            disabled={loading}
+            className="h-7 border-destructive/30 bg-background/80 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                重试中...
+              </>
+            ) : (
+              "重试"
+            )}
+          </Button>
         </div>
       )}
 

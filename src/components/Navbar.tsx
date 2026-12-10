@@ -79,7 +79,7 @@ export function Navbar({ admin = false }: { admin?: boolean }) {
   }, []);
 
   useEffect(() => {
-    discardArchiveReturnOutside(pathname);
+    discardArchiveReturnOutside(window.location.pathname || pathname);
   }, [pathname]);
 
   useEffect(() => {

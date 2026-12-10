@@ -757,6 +757,10 @@
   margin: 0;
 }
 
+.mpf-interactive__message--warn {
+  color: var(--theme-warning-500, #b45309);
+}
+
 .mpf-interactive__message--error {
   color: var(--theme-error-500);
 }

@@ -8,7 +8,12 @@ import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
 import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { getCurrentUser } from "@/lib/auth";
 import { sortSeriesArticles, type SeriesArticle } from "@/lib/blogSeries";
-import { OG_DEFAULT_PATH, summarizeExcerpt } from "@/lib/discovery";
+import {
+  articlePath,
+  OG_DEFAULT_PATH,
+  seriesPath,
+  summarizeExcerpt,
+} from "@/lib/discovery";
 import { decodeRouteSlug } from "@/lib/routeSlug";
 import {
   findBlogPostsForViewer,
@@ -43,7 +48,7 @@ export async function generateMetadata({
     title: series.title,
     description: series.description,
     alternates: {
-      canonical: `/blog/series/${encodeURIComponent(String(series.slug))}`,
+      canonical: seriesPath(String(series.slug)),
     },
     openGraph: {
       title: series.title,
@@ -80,7 +85,7 @@ export default async function BlogSeriesPage({ params }: PageProps) {
     <SpotlightSurfaces className="site-shell page-space">
       <ArticleBackLink
         key={series.slug}
-        pathname={`/blog/series/${series.slug}`}
+        pathname={seriesPath(String(series.slug))}
         className="text-link mb-10"
       />
 
@@ -98,7 +103,7 @@ export default async function BlogSeriesPage({ params }: PageProps) {
               <Link
                 prefetch={false}
                 className="primary-link"
-                href={`/blog/${String(articles[0].slug)}`}
+                href={articlePath(String(articles[0].slug))}
               >
                 从第一篇开始读 →
               </Link>
@@ -139,7 +144,7 @@ export default async function BlogSeriesPage({ params }: PageProps) {
                 <Link
                   prefetch={false}
                   className="group article-row md:grid-cols-[7rem_minmax(0,1fr)_2rem]"
-                  href={`/blog/${String(article.slug)}`}
+                  href={articlePath(String(article.slug))}
                 >
                   <span className="font-mono text-xs text-muted-foreground">
                     第 {String(index + 1).padStart(2, "0")} 篇

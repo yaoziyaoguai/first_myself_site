@@ -32,9 +32,11 @@ import { resolveText } from "@/lib/contentFallback";
 import { decodeRouteSlug } from "@/lib/routeSlug";
 import { formatSiteDate } from "@/lib/siteDate";
 import {
+  articlePath,
   buildArticleJsonLd,
   buildArticleMetadata,
   serializeJsonLd,
+  seriesPath,
 } from "@/lib/discovery";
 import {
   populatedSeries,
@@ -221,7 +223,7 @@ export default async function BlogPostPage({ params }: PageProps) {
         <HashAnchorScroller />
         <ArticleBackLink
           key={post.slug}
-          pathname={`/blog/${post.slug}`}
+          pathname={articlePath(String(post.slug))}
           className="text-link article-back"
         />
 
@@ -230,7 +232,7 @@ export default async function BlogPostPage({ params }: PageProps) {
             <Link
               prefetch={false}
               className="article-series-link"
-              href={`/blog/series/${series.slug}`}
+              href={seriesPath(String(series.slug))}
             >
               {series.title}
               {seriesIndex >= 0 ? ` · 第 ${seriesIndex + 1} 篇` : ""}
@@ -284,7 +286,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                       <li key={article.id}>
                         <Link
                           prefetch={false}
-                          href={`/blog/${String(article.slug)}`}
+                          href={articlePath(String(article.slug))}
                           aria-current={
                             index === seriesIndex ? "page" : undefined
                           }
@@ -307,7 +309,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                   <Link
                     prefetch={false}
                     className="text-link mt-2"
-                    href={`/blog/series/${series.slug}`}
+                    href={seriesPath(String(series.slug))}
                   >
                     查看合集介绍 →
                   </Link>
@@ -349,7 +351,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                   <Link
                     prefetch={false}
                     className="text-sm font-medium text-brand-ink"
-                    href={`/blog/series/${series.slug}`}
+                    href={seriesPath(String(series.slug))}
                   >
                     查看合集
                   </Link>
@@ -363,7 +365,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                       <Link
                         prefetch={false}
                         className="bg-card p-5 transition-colors hover:bg-accent/45"
-                        href={`/blog/${String(previousArticle.slug)}`}
+                        href={articlePath(String(previousArticle.slug))}
                       >
                         <span className="block text-xs text-muted-foreground">
                           上一篇
@@ -379,7 +381,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                       <Link
                         prefetch={false}
                         className="bg-card p-5 text-right transition-colors hover:bg-accent/45"
-                        href={`/blog/${String(nextArticle.slug)}`}
+                        href={articlePath(String(nextArticle.slug))}
                       >
                         <span className="block text-xs text-muted-foreground">
                           下一篇
@@ -412,7 +414,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                   <Suspense
                     fallback={
                       <ShareActions
-                        url={`${SITE_URL}/blog/${encodeURIComponent(String(post.slug))}`}
+                        url={`${SITE_URL}${articlePath(String(post.slug))}`}
                         title={post.title}
                         summary={post.excerpt}
                       />
@@ -421,7 +423,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                     <ArticleInteractions
                       key={String(post.id)}
                       postId={String(post.id)}
-                      shareUrl={`${SITE_URL}/blog/${encodeURIComponent(String(post.slug))}`}
+                      shareUrl={`${SITE_URL}${articlePath(String(post.slug))}`}
                       shareTitle={post.title}
                       shareSummary={post.excerpt}
                       initialIsAdmin={admin}
@@ -429,7 +431,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                   </Suspense>
                 ) : (
                   <ShareActions
-                    url={`${SITE_URL}/blog/${encodeURIComponent(String(post.slug))}`}
+                    url={`${SITE_URL}${articlePath(String(post.slug))}`}
                     title={post.title}
                     summary={post.excerpt}
                   />
@@ -497,7 +499,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                       <Link
                         prefetch={false}
                         className="group grid gap-3 border-b border-border py-6 sm:grid-cols-[1fr_auto]"
-                        href={`/blog/${article.slug}`}
+                        href={articlePath(String(article.slug))}
                         key={article.id}
                       >
                         <span>

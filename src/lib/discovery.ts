@@ -64,8 +64,12 @@ function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-function articlePath(slug: string): string {
+export function articlePath(slug: string): string {
   return `/blog/${encodeURIComponent(slug)}`;
+}
+
+export function seriesPath(slug: string): string {
+  return `/blog/series/${encodeURIComponent(slug)}`;
 }
 
 function coverImageUrl(value?: string | null): string | undefined {
@@ -204,7 +208,7 @@ export function buildSitemapEntries(
   const postEntries: MetadataRoute.Sitemap = posts
     .filter(isPublicPost)
     .map((post) => ({
-      url: `${SITE_URL}/blog/${encodeURIComponent(String(post.slug))}`,
+      url: `${SITE_URL}${articlePath(String(post.slug))}`,
       lastModified:
         typeof post.updatedAt === "string"
           ? new Date(post.updatedAt)
@@ -218,7 +222,7 @@ export function buildSitemapEntries(
   const seriesEntries: MetadataRoute.Sitemap = series
     .filter(isPublicSeries)
     .map((item) => ({
-      url: `${SITE_URL}/blog/series/${encodeURIComponent(String(item.slug))}`,
+      url: `${SITE_URL}${seriesPath(String(item.slug))}`,
       lastModified:
         typeof item.updatedAt === "string" ? new Date(item.updatedAt) : undefined,
       changeFrequency: "monthly",
@@ -283,7 +287,7 @@ export function renderRssFeed(posts: DiscoveryPost[]): string {
       const categories = articleTags(post.tags).map((tag) => `      <category>${escapeXml(tag)}</category>`);
       const description = `<p>${escapeXml(excerpt)}</p>` +
         (headings.length ? `<ul>${headings.map((heading) => `<li>${escapeXml(heading)}</li>`).join("")}</ul>` : "");
-      const link = `${SITE_URL}/blog/${encodeURIComponent(String(post.slug))}`;
+      const link = `${SITE_URL}${articlePath(String(post.slug))}`;
       const date =
         typeof post.publishedDate === "string"
           ? new Date(post.publishedDate).toUTCString()

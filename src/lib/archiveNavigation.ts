@@ -1,13 +1,5 @@
 let archiveReturn: { pathname: string; search: string } | undefined;
 
-function normalizeArchivePath(pathname: string): string {
-  try {
-    return decodeURIComponent(pathname);
-  } catch {
-    return pathname;
-  }
-}
-
 export function updateArchiveQuery(update: (params: URLSearchParams) => void) {
   const url = new URL(window.location.href);
   update(url.searchParams);
@@ -15,10 +7,7 @@ export function updateArchiveQuery(update: (params: URLSearchParams) => void) {
 }
 
 export function rememberArchiveLocation(pathname: string) {
-  archiveReturn = {
-    pathname: normalizeArchivePath(pathname),
-    search: window.location.search,
-  };
+  archiveReturn = { pathname, search: window.location.search };
   history.replaceState(
     { ...history.state, articleArchiveScrollY: window.scrollY },
     "",
@@ -26,7 +15,7 @@ export function rememberArchiveLocation(pathname: string) {
 }
 
 export function discardArchiveReturnOutside(pathname: string) {
-  if (archiveReturn?.pathname !== normalizeArchivePath(pathname)) {
+  if (archiveReturn?.pathname !== pathname) {
     archiveReturn = undefined;
   }
 }
@@ -34,7 +23,7 @@ export function discardArchiveReturnOutside(pathname: string) {
 export function consumeArchiveReturn(pathname: string) {
   const openedFrom = archiveReturn;
   archiveReturn = undefined;
-  if (openedFrom?.pathname === normalizeArchivePath(pathname)) {
+  if (openedFrom?.pathname === pathname) {
     history.replaceState(
       { ...history.state, articleArchiveReturn: openedFrom },
       "",
@@ -44,10 +33,7 @@ export function consumeArchiveReturn(pathname: string) {
 
 export function archiveReturnSearch(pathname: string) {
   const openedFrom: typeof archiveReturn = history.state?.articleArchiveReturn;
-  if (
-    openedFrom &&
-    normalizeArchivePath(openedFrom.pathname) === normalizeArchivePath(pathname)
-  ) {
+  if (openedFrom?.pathname === pathname) {
     return openedFrom.search;
   }
 }

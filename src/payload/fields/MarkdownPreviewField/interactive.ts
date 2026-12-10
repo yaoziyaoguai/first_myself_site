@@ -26,6 +26,13 @@ import {
  *    独立复核保持逐字节一致。
  */
 
+export type ReplaceFieldConflict = "caption" | "summary";
+
+export type ReplaceBaselineMetadata = {
+  caption: string;
+  summary?: string;
+};
+
 export type ClientPreflightResult =
   | {
       ok: true;
@@ -51,6 +58,9 @@ export type InsertResult =
       normalizations: string[];
       adaptations: string[];
       cursorAfter: number;
+      resolvedCaption: string;
+      resolvedSummary: string;
+      conflicts: ReplaceFieldConflict[];
     }
   | {
       ok: false;
@@ -67,6 +77,8 @@ export type UploadInput = {
   targetId?: string;
   /** 操作模式：insert 在光标处插入新块；replace 原地替换文中已有 targetId 的代码块。 */
   mode?: "insert" | "replace";
+  /** 切换到「更新已有块」时面板读取的基线元数据，用于区分面板显式编辑与仅沿用旧块快照。 */
+  baselineMetadata?: ReplaceBaselineMetadata;
   /** 文章当前正文，用于解析已有块、生成不冲突 id 或定位原地替换区间。 */
   currentMarkdown: string;
   /** 上传完成合并瞬间读取最新正文，防止网络等待期间作者在编辑器输入的内容被旧快照覆盖。 */
@@ -79,6 +91,69 @@ export type UploadInput = {
 
 export function normalizeMarkdownLineEndings(markdown: string): string {
   return markdown.replace(/\r\n?/g, "\n");
+}
+
+export function resolveReplacedMarkerMetadata(input: {
+  panelCaption: string;
+  panelSummary: string;
+  latestCaption: string;
+  latestSummary: string;
+  baseline?: ReplaceBaselineMetadata;
+}): {
+  caption: string;
+  summary: string;
+  conflicts: ReplaceFieldConflict[];
+} {
+  const baseCaption = (input.baseline?.caption ?? input.latestCaption).trim();
+  const baseSummary = (input.baseline?.summary ?? input.latestSummary).trim();
+  const panelCaption = input.panelCaption.trim();
+  const panelSummary = input.panelSummary.trim();
+  const latestCaption = input.latestCaption.trim();
+  const latestSummary = input.latestSummary.trim();
+
+  const conflicts: ReplaceFieldConflict[] = [];
+
+  const panelCaptionChanged = panelCaption !== baseCaption;
+  const markdownCaptionChanged = latestCaption !== baseCaption;
+  let resolvedCaption: string;
+  if (panelCaptionChanged && !markdownCaptionChanged) {
+    resolvedCaption = panelCaption;
+  } else if (!panelCaptionChanged && markdownCaptionChanged) {
+    resolvedCaption = latestCaption;
+  } else if (
+    panelCaptionChanged &&
+    markdownCaptionChanged &&
+    panelCaption !== latestCaption
+  ) {
+    resolvedCaption = latestCaption;
+    conflicts.push("caption");
+  } else {
+    resolvedCaption = latestCaption;
+  }
+
+  const panelSummaryChanged = panelSummary !== baseSummary;
+  const markdownSummaryChanged = latestSummary !== baseSummary;
+  let resolvedSummary: string;
+  if (panelSummaryChanged && !markdownSummaryChanged) {
+    resolvedSummary = panelSummary;
+  } else if (!panelSummaryChanged && markdownSummaryChanged) {
+    resolvedSummary = latestSummary;
+  } else if (
+    panelSummaryChanged &&
+    markdownSummaryChanged &&
+    panelSummary !== latestSummary
+  ) {
+    resolvedSummary = latestSummary;
+    conflicts.push("summary");
+  } else {
+    resolvedSummary = latestSummary;
+  }
+
+  return {
+    caption: resolvedCaption,
+    summary: resolvedSummary,
+    conflicts,
+  };
 }
 
 export function nextInteractiveId(markdown: string): string {
@@ -167,20 +242,32 @@ export function replaceMarkerInMarkdown(
 
 /**
  * 仅修改已有互动块的可见标题/说明（保留既有 sha256，不重新上传文件）。
+ * 若传入 `baseline`，则按字段级变更判断，避免覆盖作者在 Markdown 中刚修改的另一字段或同字段冲突内容。
  */
 export function updateMarkerMetadataInMarkdown(
   markdown: string,
   targetId: string,
-  input: { caption: string; summary?: string },
+  input: {
+    caption: string;
+    summary?: string;
+    baseline?: ReplaceBaselineMetadata;
+  },
 ):
-  | { ok: true; markdown: string; cursorAfter: number }
+  | {
+      ok: true;
+      markdown: string;
+      cursorAfter: number;
+      resolvedCaption: string;
+      resolvedSummary: string;
+      conflicts: ReplaceFieldConflict[];
+    }
   | { ok: false; message: string } {
   const caption = input.caption.trim();
   if (!caption) return { ok: false, message: "请填写互动内容标题（caption）" };
   if ([...caption].length > 200) {
     return { ok: false, message: "标题最多 200 个字符" };
   }
-  const summary = input.summary?.trim();
+  const summary = input.summary?.trim() ?? "";
   if (summary && [...summary].length > 1_000) {
     return { ok: false, message: "补充说明最多 1000 个字符" };
   }
@@ -195,18 +282,40 @@ export function updateMarkerMetadataInMarkdown(
       message: `当前正文中未找到 id 为 "${targetId}" 的已绑定互动块`,
     };
   }
-  return replaceMarkerInMarkdown(source, targetId, {
+
+  const merged = input.baseline
+    ? resolveReplacedMarkerMetadata({
+        panelCaption: caption,
+        panelSummary: summary,
+        latestCaption: target.marker.caption,
+        latestSummary: target.marker.summary ?? "",
+        baseline: input.baseline,
+      })
+    : {
+        caption,
+        summary,
+        conflicts: [] as ReplaceFieldConflict[],
+      };
+
+  const replaced = replaceMarkerInMarkdown(source, targetId, {
     version: 1,
     id: targetId,
     sha256: target.marker.sha256,
-    caption,
-    ...(summary ? { summary } : {}),
+    caption: merged.caption,
+    ...(merged.summary ? { summary: merged.summary } : {}),
   });
+  if (!replaced.ok) return replaced;
+  return {
+    ...replaced,
+    resolvedCaption: merged.caption,
+    resolvedSummary: merged.summary,
+    conflicts: merged.conflicts,
+  };
 }
 
 async function computeWebSha256(bytes: Uint8Array): Promise<string> {
   if (!globalThis.crypto?.subtle) {
-    throw new Error("当前浏览器环境不支持 Web Crypto（需使用 HTTPS 或 localhost 访问后台）");
+    throw new Error("当前浏览器环境不支持 Web Crypto（需使用安全上下文或 localhost 访问后台）");
   }
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
@@ -333,7 +442,7 @@ export async function uploadAndInsert(
   if ([...caption].length > 200) {
     return { ok: false, message: "说明最多 200 个字符" };
   }
-  const summary = input.summary?.trim();
+  const summary = input.summary?.trim() ?? "";
   if (summary && [...summary].length > 1_000) {
     return { ok: false, message: "补充说明最多 1000 个字符" };
   }
@@ -348,12 +457,18 @@ export async function uploadAndInsert(
 
   const requestedCustomId = mode === "insert" ? input.targetId?.trim() : undefined;
   let resolvedId: string;
+  let effectiveReplaceBaseline: ReplaceBaselineMetadata | undefined;
   if (mode === "replace") {
     const targetId = input.targetId?.trim() ?? "";
-    if (!targetId || !usedIds.has(targetId)) {
+    const initialTarget = markers.find(({ marker }) => marker.id === targetId);
+    if (!targetId || !initialTarget) {
       return { ok: false, message: "请选择当前正文中已有的互动块进行更新" };
     }
     resolvedId = targetId;
+    effectiveReplaceBaseline = input.baselineMetadata ?? {
+      caption: initialTarget.marker.caption,
+      summary: initialTarget.marker.summary ?? "",
+    };
   } else {
     if (markers.length >= INTERACTIVE_HTML_LIMITS.maxBlocksPerArticle) {
       return {
@@ -443,12 +558,33 @@ export async function uploadAndInsert(
   );
 
   if (mode === "replace") {
+    const latestExtracted = extractInteractiveMarkers(latestMarkdown, {
+      allowLocalPath: false,
+    });
+    const latestTarget = latestExtracted.markers.find(
+      ({ marker: item }) => item.id === resolvedId,
+    );
+    if (!latestTarget) {
+      return {
+        ok: false,
+        message: `当前正文中未找到 id 为 "${resolvedId}" 的合法互动块`,
+      };
+    }
+
+    const mergedMeta = resolveReplacedMarkerMetadata({
+      panelCaption: caption,
+      panelSummary: summary,
+      latestCaption: latestTarget.marker.caption,
+      latestSummary: latestTarget.marker.summary ?? "",
+      baseline: effectiveReplaceBaseline,
+    });
+
     const marker: InteractiveHtmlMarker = {
       version: 1,
       id: resolvedId,
       sha256: preflight.sha256,
-      caption,
-      ...(summary ? { summary } : {}),
+      caption: mergedMeta.caption,
+      ...(mergedMeta.summary ? { summary: mergedMeta.summary } : {}),
     };
     const replaced = replaceMarkerInMarkdown(
       latestMarkdown,
@@ -465,6 +601,9 @@ export async function uploadAndInsert(
       normalizations: preflight.normalizations,
       adaptations: preflight.adaptations,
       cursorAfter: replaced.cursorAfter,
+      resolvedCaption: mergedMeta.caption,
+      resolvedSummary: mergedMeta.summary,
+      conflicts: mergedMeta.conflicts,
     };
   }
 
@@ -523,5 +662,8 @@ export async function uploadAndInsert(
     normalizations: preflight.normalizations,
     adaptations: preflight.adaptations,
     cursorAfter: inserted.cursorAfter,
+    resolvedCaption: caption,
+    resolvedSummary: summary,
+    conflicts: [],
   };
 }

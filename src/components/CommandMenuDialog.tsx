@@ -25,6 +25,7 @@ import {
 } from "react";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
 import { searchTerms } from "@/lib/articleDiscovery";
+import { articlePath } from "@/lib/discovery";
 import { flashHeadingWhenVisible } from "@/lib/headingFlash";
 import { toggleSiteTheme } from "@/lib/siteTheme";
 
@@ -137,31 +138,81 @@ export function highlightMatch(text: string, rawQuery: string): ReactNode {
   );
 }
 
-let cachedArticlesPromise: Promise<SearchArticle[] | null> | null = null;
+const PREFETCH_COALESCE_WINDOW_MS = 1_500;
+const FAILED_PREFETCH_COALESCE_WINDOW_MS = 250;
 
-export function prefetchCommandArticles(): Promise<SearchArticle[] | null> {
-  if (!cachedArticlesPromise) {
-    cachedArticlesPromise = fetch("/api/article-index")
+let inFlightArticlesPromise: Promise<SearchArticle[] | null> | null = null;
+let unconsumedPrefetch: {
+  promise: Promise<SearchArticle[] | null>;
+  startedAt: number;
+  windowMs: number;
+} | null = null;
+
+function requestCommandArticles(): Promise<SearchArticle[] | null> {
+  if (!inFlightArticlesPromise) {
+    const request = fetch("/api/article-index")
       .then(async (response) => {
-        if (!response.ok) {
-          cachedArticlesPromise = null;
-          return null;
-        }
+        if (!response.ok) return null;
         return (await response.json()) as SearchArticle[];
       })
       .catch((error) => {
-        cachedArticlesPromise = null;
         if (!(error instanceof TypeError || error instanceof SyntaxError)) {
           throw error;
         }
         return null;
+      })
+      .finally(() => {
+        if (inFlightArticlesPromise === request) {
+          inFlightArticlesPromise = null;
+        }
       });
+    inFlightArticlesPromise = request;
   }
-  return cachedArticlesPromise;
+  return inFlightArticlesPromise;
+}
+
+export function prefetchCommandArticles(): Promise<SearchArticle[] | null> {
+  const now = Date.now();
+  if (
+    !unconsumedPrefetch ||
+    now - unconsumedPrefetch.startedAt >= unconsumedPrefetch.windowMs
+  ) {
+    const entry = {
+      promise: Promise.resolve<SearchArticle[] | null>(null),
+      startedAt: now,
+      windowMs: PREFETCH_COALESCE_WINDOW_MS,
+    };
+    entry.promise = requestCommandArticles().then((result) => {
+      if (result === null && unconsumedPrefetch === entry) {
+        entry.windowMs = FAILED_PREFETCH_COALESCE_WINDOW_MS;
+      }
+      return result;
+    });
+    unconsumedPrefetch = entry;
+  }
+  return unconsumedPrefetch.promise;
+}
+
+function revalidateCommandArticles(): Promise<SearchArticle[] | null> {
+  if (inFlightArticlesPromise) {
+    unconsumedPrefetch = null;
+    return inFlightArticlesPromise;
+  }
+  if (
+    unconsumedPrefetch &&
+    Date.now() - unconsumedPrefetch.startedAt < unconsumedPrefetch.windowMs
+  ) {
+    const pending = unconsumedPrefetch.promise;
+    unconsumedPrefetch = null;
+    return pending;
+  }
+  unconsumedPrefetch = null;
+  return requestCommandArticles();
 }
 
 export function resetCommandArticlesCacheForTesting(): void {
-  cachedArticlesPromise = null;
+  inFlightArticlesPromise = null;
+  unconsumedPrefetch = null;
 }
 
 export function CommandMenuDialog({
@@ -213,24 +264,30 @@ export function CommandMenuDialog({
   }, [pathname]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      unconsumedPrefetch = null;
+      return;
+    }
     returnFocusRef.current = null;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 打开弹窗瞬间同步采集当前页真实 DOM 章节与拉取搜索索引
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 打开弹窗瞬间同步采集当前页真实 DOM 章节并重新验证文章索引
     harvestPageContext();
     setSelected(0);
     setFeedback("");
-    if (articles !== null) return;
     setFailed(false);
     let cancelled = false;
-    void prefetchCommandArticles().then((data) => {
+    void revalidateCommandArticles().then((data) => {
       if (cancelled) return;
-      if (data === null) setFailed(true);
-      else setArticles(data);
+      if (data === null) {
+        setFailed(true);
+      } else {
+        setArticles(data);
+        setFailed(false);
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [articles, harvestPageContext, open]);
+  }, [harvestPageContext, open]);
 
   const pageSections = useMemo(
     () => (pageContext.path === pathname ? pageContext.sections : []),
@@ -309,7 +366,7 @@ export function CommandMenuDialog({
           key: `art:${article.slug}`,
           group: "articles" as const,
           kind: "article" as const,
-          href: `/blog/${article.slug}`,
+          href: articlePath(article.slug),
           label: article.title,
           meta: article.tags[0] ? `#${article.tags[0]}` : undefined,
         })) ?? [];
@@ -608,7 +665,7 @@ export function CommandMenuDialog({
               正在读取文章…
             </p>
           )}
-          {articles !== null && entries.length === 0 && (
+          {articles !== null && !failed && entries.length === 0 && (
             <p role="status" className="command-status">
               没有找到匹配结果。
             </p>

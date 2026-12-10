@@ -12,6 +12,7 @@ import {
   searchTerms,
 } from "@/lib/articleDiscovery";
 import type { BlogSeriesCollection } from "@/lib/blogSeries";
+import { articlePath, seriesPath } from "@/lib/discovery";
 
 export function SeriesArchiveResults({
   collections,
@@ -63,6 +64,7 @@ export function SeriesFeature({
   collection: BlogSeriesCollection;
 }) {
   const { series, articles } = collection;
+  const seriesHref = seriesPath(String(series.slug));
   return (
     <article className="group series-feature spotlight-card">
       <div className="min-w-0">
@@ -73,10 +75,8 @@ export function SeriesFeature({
         <h3>
           <Link
             prefetch={false}
-            href={`/blog/series/${series.slug}`}
-            onNavigate={() =>
-              rememberArchiveLocation(`/blog/series/${series.slug}`)
-            }
+            href={seriesHref}
+            onNavigate={() => rememberArchiveLocation(seriesHref)}
           >
             {series.title}
             <ArrowUpRight
@@ -89,25 +89,26 @@ export function SeriesFeature({
         <p className="series-description">{series.description}</p>
       </div>
       <ol className="series-preview">
-        {articles.slice(0, 3).map((article, index) => (
-          <li key={article.id}>
-            <Link
-              prefetch={false}
-              href={`/blog/${article.slug}`}
-              onNavigate={() =>
-                rememberArchiveLocation(`/blog/${article.slug}`)
-              }
-            >
-              <span aria-hidden="true">
-                {String(index + 1).padStart(2, "0")}
-              </span>
-              <span className="series-preview-title">
-                {String(article.title)}
-              </span>
-              <ArticleLinkFeedback compact iconSize={14} />
-            </Link>
-          </li>
-        ))}
+        {articles.slice(0, 3).map((article, index) => {
+          const postHref = articlePath(String(article.slug));
+          return (
+            <li key={article.id}>
+              <Link
+                prefetch={false}
+                href={postHref}
+                onNavigate={() => rememberArchiveLocation(postHref)}
+              >
+                <span aria-hidden="true">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <span className="series-preview-title">
+                  {String(article.title)}
+                </span>
+                <ArticleLinkFeedback compact iconSize={14} />
+              </Link>
+            </li>
+          );
+        })}
       </ol>
     </article>
   );

@@ -12,7 +12,7 @@ import {
 } from "@/content/siteDefaults";
 import { getCurrentUser } from "@/lib/auth";
 import { resolveArray, resolveText } from "@/lib/contentFallback";
-import { summarizeExcerpt } from "@/lib/discovery";
+import { articlePath, seriesPath, summarizeExcerpt } from "@/lib/discovery";
 import { articleTags } from "@/lib/articleDiscovery";
 import { buildSeriesCollections, type SeriesArticle } from "@/lib/blogSeries";
 import {
@@ -122,7 +122,7 @@ export default async function Home() {
           <Link
             prefetch={false}
             className="group home-feature spotlight-card animate-tech-in"
-            href={`/blog/${featuredPost.slug}`}
+            href={articlePath(String(featuredPost.slug))}
           >
             <span className="home-feature-meta">
               <span>Latest Dispatch</span>
@@ -185,7 +185,7 @@ export default async function Home() {
               <h2>
                 <Link
                   prefetch={false}
-                  href={`/blog/series/${featuredCollection.series.slug}`}
+                  href={seriesPath(String(featuredCollection.series.slug))}
                 >
                   {featuredCollection.series.title}
                 </Link>
@@ -202,7 +202,7 @@ export default async function Home() {
               <ol className="series-preview mt-3">
                 {featuredCollection.articles.slice(0, 3).map((article, index) => (
                   <li key={article.id}>
-                    <Link prefetch={false} href={`/blog/${article.slug}`}>
+                    <Link prefetch={false} href={articlePath(String(article.slug))}>
                       <span aria-hidden="true">
                         {String(index + 1).padStart(2, "0")}
                       </span>
@@ -217,7 +217,7 @@ export default async function Home() {
               <Link
                 prefetch={false}
                 className="text-link"
-                href={`/blog/series/${featuredCollection.series.slug}`}
+                href={seriesPath(String(featuredCollection.series.slug))}
               >
                 打开合集目录{" "}
                 <ArrowUpRight className="ml-2" size={17} aria-hidden="true" />
@@ -254,7 +254,7 @@ export default async function Home() {
               <Link
                 prefetch={false}
                 className="group home-log"
-                href={`/blog/${post.slug}`}
+                href={articlePath(String(post.slug))}
                 key={post.id}
               >
                 <time dateTime={post.publishedDate}>

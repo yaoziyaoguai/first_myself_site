@@ -13,6 +13,7 @@ import {
   normalizeSearchHaystack,
   searchTerms,
 } from "@/lib/articleDiscovery";
+import { articlePath } from "@/lib/discovery";
 
 export type ArticleIndexEntry = {
   id: string;
@@ -166,39 +167,40 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
         <section className="article-year-group" key={year} aria-label={year}>
           <h3 className="article-year">{year}</h3>
           <ol className="article-index-list">
-            {records.map(({ article, displayDate }) => (
-              <li key={article.id}>
-                <Link
-                  prefetch={false}
-                  href={`/blog/${article.slug}`}
-                  className="group article-row"
-                  onNavigate={() =>
-                    rememberArchiveLocation(`/blog/${article.slug}`)
-                  }
-                >
-                  <span className="article-date">
-                    <time dateTime={article.publishedDate}>{displayDate}</time>
-                    <span>{article.readingTime}</span>
-                  </span>
-                  <span className="min-w-0">
-                    <span className="article-row-title">{article.title}</span>
-                    <span className="article-row-excerpt">
-                      {article.excerpt}
+            {records.map(({ article, displayDate }) => {
+              const href = articlePath(article.slug);
+              return (
+                <li key={article.id}>
+                  <Link
+                    prefetch={false}
+                    href={href}
+                    className="group article-row"
+                    onNavigate={() => rememberArchiveLocation(href)}
+                  >
+                    <span className="article-date">
+                      <time dateTime={article.publishedDate}>{displayDate}</time>
+                      <span>{article.readingTime}</span>
                     </span>
-                    <span className="article-row-tags">
-                      {article.tags.slice(0, 3).map((tag) => (
-                        <span key={tag}>#{tag}</span>
-                      ))}
+                    <span className="min-w-0">
+                      <span className="article-row-title">{article.title}</span>
+                      <span className="article-row-excerpt">
+                        {article.excerpt}
+                      </span>
+                      <span className="article-row-tags">
+                        {article.tags.slice(0, 3).map((tag) => (
+                          <span key={tag}>#{tag}</span>
+                        ))}
+                      </span>
                     </span>
-                  </span>
-                  <ArticleLinkFeedback
-                    className="md:justify-self-end"
-                    compact
-                    iconSize={19}
-                  />
-                </Link>
-              </li>
-            ))}
+                    <ArticleLinkFeedback
+                      className="md:justify-self-end"
+                      compact
+                      iconSize={19}
+                    />
+                  </Link>
+                </li>
+              );
+            })}
           </ol>
         </section>
       ))}
