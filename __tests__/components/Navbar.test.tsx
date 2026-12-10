@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Navbar } from "@/components/Navbar";
 import userEvent from "@testing-library/user-event";
@@ -11,7 +11,14 @@ vi.mock("next/navigation", () => ({
 describe("Navbar", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -26,13 +33,46 @@ describe("Navbar", () => {
     ).toEqual(["首页", "文章", "项目", "关于", "联系"]);
   });
 
+  it("snaps the hover capsule with data-instant on initial enter and glides smoothly across adjacent links", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+
+    render(<Navbar />);
+    const navigation = screen.getByRole("navigation", { name: "主要导航" });
+    const links = within(navigation).getAllByRole("link");
+
+    // First pointer enter on a right-side item snaps without flying from 0px
+    fireEvent.pointerEnter(links[3]!);
+    expect(navigation).toHaveAttribute("data-hovering", "true");
+    expect(navigation).toHaveAttribute("data-instant", "true");
+
+    frames.shift()!(16);
+    expect(navigation).not.toHaveAttribute("data-instant");
+
+    // Moving laterally to another item glides without re-setting data-instant
+    fireEvent.pointerEnter(links[1]!);
+    expect(navigation).toHaveAttribute("data-hovering", "true");
+    expect(navigation).not.toHaveAttribute("data-instant");
+
+    fireEvent.pointerLeave(navigation);
+    expect(navigation).not.toHaveAttribute("data-hovering");
+  });
+
   it("closes the mobile menu on Escape and returns focus to the trigger", async () => {
     const user = userEvent.setup();
     render(<Navbar />);
     await user.click(screen.getByRole("button", { name: "打开菜单" }));
-    expect(screen.getByRole("navigation", { name: "移动端导航" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "移动端导航" }),
+    ).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("navigation", { name: "移动端导航" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "移动端导航" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "打开菜单" })).toHaveFocus();
   });
 });

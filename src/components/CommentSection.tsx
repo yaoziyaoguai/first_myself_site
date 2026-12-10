@@ -167,14 +167,19 @@ export function CommentSection({
 
   return (
     <div className={cn("space-y-6", className)}>
-      <h2 className="text-2xl font-semibold tracking-[-0.035em]">
-        讨论与交流
-        {totalCount > 0 && (
-          <span className="ml-2 font-mono text-sm text-muted-foreground">({totalCount})</span>
-        )}
-      </h2>
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-2xl font-semibold tracking-[-0.035em]">
+          讨论与交流
+          {totalCount > 0 && (
+            <span className="ml-2 font-mono text-sm text-muted-foreground">({totalCount})</span>
+          )}
+        </h2>
+        <span className="hidden font-mono text-[0.66rem] uppercase tracking-[0.14em] text-muted-foreground sm:inline">
+          NOTES &amp; ANNOTATIONS
+        </span>
+      </div>
 
-      <div className="rounded-lg border border-border bg-card p-4 sm:p-6">
+      <div className="annotation-shell">
         <CommentForm
           onSubmit={handleSubmitComment}
           isSubmitting={submitting}

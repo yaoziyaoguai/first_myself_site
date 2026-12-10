@@ -1,6 +1,7 @@
 import "./listing.css";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
+import { HeroOpticalStage } from "@/components/HeroOpticalStage";
 import { ProjectStatus } from "@/components/ProjectStatus";
 import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
@@ -27,12 +28,6 @@ import {
 } from "@/lib/viewTransitions";
 
 export const dynamic = "force-dynamic";
-
-const researchLabels: Partial<Record<string, string>> = {
-  数据工程: "Data Reliability",
-  "AI 评测": "AI Evaluation",
-  "Agent 系统": "Agent Harness",
-};
 
 const domainTagLabels = {
   lineage: "OPTICS // DATA LINEAGE",
@@ -123,27 +118,7 @@ export default async function Home() {
           </dl>
         </div>
 
-        <div className="hero-optical-stage spotlight-card">
-          <div className="hero-optical-hud" aria-hidden="true">
-            <span className="hero-optical-hud-dot">OPTICAL BENCH · 264° OKLCH</span>
-            <span>VERNIER 0.01MM</span>
-          </div>
-          <div className="hero-optical-viewport" aria-hidden="true">
-            <div className="hero-optical-plate" />
-            <div className="hero-optical-reticle" />
-          </div>
-          <ol className="home-directions" aria-label="当前研究方向">
-            {directions.map(({ label }, index) => (
-              <li key={label}>
-                <span aria-hidden="true">
-                  {String(index + 1).padStart(2, "0")} /
-                </span>
-                <span>{researchLabels[label] ?? label}</span>
-                <i aria-hidden="true" />
-              </li>
-            ))}
-          </ol>
-        </div>
+        <HeroOpticalStage directions={directions} />
       </header>
 
       <section className="home-lead grid-crosshair" aria-label="最新文章与专题">

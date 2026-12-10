@@ -305,7 +305,13 @@ export default async function BlogPostPage({ params }: PageProps) {
               )}
             </div>
 
-            <div className="my-14 h-px bg-border" />
+            <div className="monograph-finis" aria-hidden="true">
+              <span className="monograph-finis__rule" />
+              <span className="monograph-finis__mark">
+                ∎ END OF DISPATCH · {dateStr}
+              </span>
+              <span className="monograph-finis__rule" />
+            </div>
 
             {series ? (
               <nav

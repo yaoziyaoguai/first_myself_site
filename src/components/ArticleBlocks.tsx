@@ -1,5 +1,8 @@
 import type { Element } from "hast";
 import type { ReactNode } from "react";
+import { CodeExpandGate } from "@/components/CodeExpandGate";
+
+const COLLAPSE_THRESHOLD_LINES = 36;
 
 export function ArticleCodeBlock({
   node,
@@ -12,22 +15,41 @@ export function ArticleCodeBlock({
   action?: ReactNode;
   sourceOffset?: number;
 }) {
-  const { "data-language": language, "data-lines": lines } = node.properties;
+  const languageText = String(node.properties["data-language"] ?? "TEXT");
+  const lineCount = Number(node.properties["data-lines"] ?? 1);
+  // 仅在前台阅读器（传入了复制 action）对超长代码块默认折叠，后台双栏预览保持全展开以对齐滚动锚点。
+  const collapsible = Boolean(action) && lineCount > COLLAPSE_THRESHOLD_LINES;
+
   return (
-    <div className="article-code" data-source-offset={sourceOffset}>
+    <div
+      className="article-code"
+      data-lang={languageText.toLowerCase()}
+      data-collapsed={collapsible ? "true" : undefined}
+      data-source-offset={sourceOffset}
+    >
       <div className="article-code-toolbar">
-        <span>{language!.toString()}</span>
-        <span>{lines!.toString()} 行</span>
+        <span className="article-code-lang">
+          <i className="article-code-lang-dot" aria-hidden="true" />
+          {languageText}
+        </span>
+        <span>{lineCount} 行</span>
         {action}
       </div>
       <pre tabIndex={0} role="region" aria-label="可横向滚动的代码">
         {children}
       </pre>
+      {collapsible && <CodeExpandGate totalLines={lineCount} />}
     </div>
   );
 }
 
-export function ArticleTable({ children, sourceOffset }: { children: ReactNode; sourceOffset?: number }) {
+export function ArticleTable({
+  children,
+  sourceOffset,
+}: {
+  children: ReactNode;
+  sourceOffset?: number;
+}) {
   return (
     <div
       aria-label="可横向滚动的表格"

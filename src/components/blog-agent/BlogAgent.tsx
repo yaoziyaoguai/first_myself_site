@@ -22,6 +22,7 @@ import type {
 } from "@/lib/blog-agent/types";
 import { SafeAgentMarkdown } from "./SafeAgentMarkdown";
 import { buildGitHubSource } from "@/lib/blog-agent/githubSource";
+import { flashHeadingTarget } from "@/lib/headingFlash";
 
 type AgentPhase = "idle" | "loading" | "limited" | "failed";
 
@@ -590,11 +591,14 @@ export function BlogAgent({
     if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
     returnFocusRef.current = target;
     close();
-    // 等手机弹层释放背景滚动锁，再将读者带到引用的原文位置。
-    requestAnimationFrame(() => target.scrollIntoView({
-      behavior: reducedMotion ? "auto" : "smooth",
-      block: "start",
-    }));
+    // 等手机弹层释放背景滚动锁，再将读者带到引用的原文位置并点亮锚定脉冲。
+    requestAnimationFrame(() => {
+      target.scrollIntoView({
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "start",
+      });
+      flashHeadingTarget(target);
+    });
   };
 
   const beginResize = (event: ReactPointerEvent<HTMLElement>, axis: PanelResizeStart["axis"]) => {

@@ -21,16 +21,37 @@ export function Navbar({ admin = false }: { admin?: boolean }) {
   const toggle = useRef<HTMLButtonElement>(null);
   const header = useRef<HTMLElement>(null);
   const desktopNav = useRef<HTMLElement>(null);
-  const current = navLinks.find(({ href }) =>
-    pathname === href || pathname.startsWith(href + "/"),
+  const instantFrame = useRef(0);
+  const current = navLinks.find(
+    ({ href }) => pathname === href || pathname.startsWith(href + "/"),
   );
 
   function followLink(link: HTMLAnchorElement) {
-    const nav = desktopNav.current!;
+    const nav = desktopNav.current;
+    if (!nav) return;
+    const isFirstEnter = nav.dataset.hovering !== "true";
+    if (isFirstEnter) {
+      nav.dataset.instant = "true";
+    }
     nav.style.setProperty("--nav-x", `${link.offsetLeft}px`);
     nav.style.setProperty("--nav-width", `${link.offsetWidth}px`);
     nav.dataset.hovering = "true";
+
+    if (isFirstEnter) {
+      if (instantFrame.current) cancelAnimationFrame(instantFrame.current);
+      instantFrame.current = requestAnimationFrame(() => {
+        instantFrame.current = 0;
+        delete nav.dataset.instant;
+      });
+    }
   }
+
+  useEffect(
+    () => () => {
+      if (instantFrame.current) cancelAnimationFrame(instantFrame.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     let previousScrolled: boolean | null = null;
@@ -90,7 +111,11 @@ export function Navbar({ admin = false }: { admin?: boolean }) {
             <span className="text-sm font-semibold tracking-[-0.02em]">
               Jinkun Wang
             </span>
-            {current?.segment && <span className="hidden font-mono text-[0.65rem] text-muted-foreground lg:inline">/ {current.segment}</span>}
+            {current?.segment && (
+              <span className="hidden font-mono text-[0.65rem] text-muted-foreground lg:inline">
+                / {current.segment}
+              </span>
+            )}
           </span>
         </Link>
 
@@ -98,67 +123,94 @@ export function Navbar({ admin = false }: { admin?: boolean }) {
           ref={desktopNav}
           aria-label="主要导航"
           className="site-nav-links hidden items-center gap-1 md:flex"
-          onPointerLeave={(event) => delete event.currentTarget.dataset.hovering}
+          onPointerLeave={(event) => {
+            delete event.currentTarget.dataset.hovering;
+            delete event.currentTarget.dataset.instant;
+          }}
         >
           {navLinks.map((link) => (
-              <Link
-                prefetch={false}
-                aria-current={link === current ? "page" : undefined}
-                className="site-nav-link"
-                href={link.href}
-                key={link.href}
-                onPointerEnter={(event) => followLink(event.currentTarget)}
-              >
-                {link.label}
-              </Link>
+            <Link
+              prefetch={false}
+              aria-current={link === current ? "page" : undefined}
+              className="site-nav-link"
+              href={link.href}
+              key={link.href}
+              onPointerEnter={(event) => followLink(event.currentTarget)}
+              onFocus={(event) => followLink(event.currentTarget)}
+            >
+              {link.label}
+            </Link>
           ))}
         </nav>
 
         <div className="flex items-center gap-1 sm:gap-2">
           <CommandMenu routes={navLinks} />
           <ThemeToggle />
-          {admin && <Link prefetch={false} href="/admin" className="nav-admin hidden md:inline-flex">Admin ↗</Link>}
-        <button
-          ref={toggle}
-          aria-controls="mobile-navigation"
-          aria-expanded={open}
-          aria-label={open ? "关闭菜单" : "打开菜单"}
-          className="grid min-h-11 min-w-11 place-items-center rounded-[0.45rem] border border-border bg-card transition-colors duration-200 hover:border-primary/50 md:hidden"
-          onClick={() => setOpen((current) => !current)}
-          type="button"
-        >
-          <span className="relative block h-4 w-5" aria-hidden="true">
-            <span
-              className={`absolute left-0 top-1 block h-px w-5 bg-foreground transition-transform ${open ? "translate-y-1 rotate-45" : ""}`}
-            />
-            <span
-              className={`absolute bottom-1 left-0 block h-px w-5 bg-foreground transition-transform ${open ? "-translate-y-1 -rotate-45" : ""}`}
-            />
-          </span>
-        </button>
+          {admin && (
+            <Link
+              prefetch={false}
+              href="/admin"
+              className="nav-admin hidden md:inline-flex"
+            >
+              Admin ↗
+            </Link>
+          )}
+          <button
+            ref={toggle}
+            aria-controls="mobile-navigation"
+            aria-expanded={open}
+            aria-label={open ? "关闭菜单" : "打开菜单"}
+            className="grid min-h-11 min-w-11 place-items-center rounded-[0.45rem] border border-border bg-card transition-colors duration-200 hover:border-primary/50 md:hidden"
+            onClick={() => setOpen((currentOpen) => !currentOpen)}
+            type="button"
+          >
+            <span className="relative block h-4 w-5" aria-hidden="true">
+              <span
+                className={`absolute left-0 top-1 block h-px w-5 bg-foreground transition-transform duration-200 ${open ? "translate-y-1.5 rotate-45" : ""}`}
+              />
+              <span
+                className={`absolute bottom-1 left-0 block h-px w-5 bg-foreground transition-transform duration-200 ${open ? "-translate-y-1.5 -rotate-45" : ""}`}
+              />
+            </span>
+          </button>
         </div>
       </div>
 
       {open ? (
         <nav
           aria-label="移动端导航"
-          className="border-t border-border bg-background md:hidden"
+          className="mobile-nav-drawer border-t border-border bg-background/96 backdrop-blur-xl md:hidden"
           id="mobile-navigation"
         >
           <div className="site-shell grid py-3">
-            {navLinks.map((link) => (
-                <Link
-                  prefetch={false}
-                  aria-current={link === current ? "page" : undefined}
-                  className={`flex min-h-12 items-center justify-between border-b border-border/70 text-sm ${link === current ? "text-accent-foreground" : "text-foreground"}`}
-                  href={link.href}
-                  key={link.href}
-                  onClick={() => setOpen(false)}
+            {navLinks.map((link, index) => (
+              <Link
+                prefetch={false}
+                aria-current={link === current ? "page" : undefined}
+                className={`mobile-nav-item flex min-h-12 items-center justify-between border-b border-border/70 text-sm ${link === current ? "font-medium text-brand-ink" : "text-foreground"}`}
+                href={link.href}
+                key={link.href}
+                style={{ "--stagger-index": index } as React.CSSProperties}
+                onClick={() => setOpen(false)}
+              >
+                <span>{link.label}</span>
+                <span
+                  aria-hidden="true"
+                  className="font-mono text-[0.66rem] text-muted-foreground"
                 >
-                  <span>{link.label}</span>
-                </Link>
+                  0{index + 1}
+                </span>
+              </Link>
             ))}
-            {admin && <Link prefetch={false} href="/admin" className="nav-admin mt-3 justify-self-start">后台 ↗</Link>}
+            {admin && (
+              <Link
+                prefetch={false}
+                href="/admin"
+                className="nav-admin mt-3 justify-self-start"
+              >
+                后台 ↗
+              </Link>
+            )}
           </div>
         </nav>
       ) : null}

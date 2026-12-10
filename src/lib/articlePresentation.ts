@@ -1,7 +1,15 @@
 import { createHash } from "node:crypto";
-import type { Element, Root } from "hast";
-import { bundledLanguages, createHighlighter, type BundledLanguage } from "shiki";
-import { decorateArticleStructure, type ArticleCover } from "./articleStructure";
+import type { Element, ElementContent, Root } from "hast";
+import {
+  bundledLanguages,
+  createHighlighter,
+  type BundledLanguage,
+} from "shiki";
+import {
+  decorateArticleStructure,
+  type ArticleCover,
+  type CodeFenceDecoration,
+} from "./articleStructure";
 
 const themes = { light: "one-light", dark: "tokyo-night" } as const;
 let highlighter: ReturnType<typeof createHighlighter> | undefined;
@@ -25,9 +33,78 @@ type CachedHighlightEntry = {
 const highlightAstCache = new Map<string, CachedHighlightEntry>();
 let highlightCacheChars = 0;
 
-function highlightCacheKey(language: string, source: string): string {
-  const digest = createHash("sha256").update(source).digest("hex");
-  return `${language}:${source.length}:${digest}`;
+function serializeDirectiveKey(fence: CodeFenceDecoration): string {
+  if (
+    fence.highlightedLines.length === 0 &&
+    fence.diffAddLines.length === 0 &&
+    fence.diffRemoveLines.length === 0
+  ) {
+    return "";
+  }
+  return `|h:${fence.highlightedLines.join(",")}|+:${fence.diffAddLines.join(",")}|-:${fence.diffRemoveLines.join(",")}`;
+}
+
+function highlightCacheKey(fence: CodeFenceDecoration): string {
+  const directiveSig = serializeDirectiveKey(fence);
+  const digest = createHash("sha256")
+    .update(fence.source)
+    .update(directiveSig)
+    .digest("hex");
+  return `${fence.language}:${fence.source.length}:${digest}`;
+}
+
+function extractPlainText(node: ElementContent): string {
+  if (node.type === "text") return node.value;
+  if (node.type === "element") {
+    return node.children.map(extractPlainText).join("");
+  }
+  return "";
+}
+
+function annotateHighlightedLines(
+  children: Element["children"],
+  fence: CodeFenceDecoration,
+): void {
+  const highlightSet = new Set(fence.highlightedLines);
+  const addSet = new Set(fence.diffAddLines);
+  const removeSet = new Set(fence.diffRemoveLines);
+  const isDiffLang = fence.language === "diff";
+
+  let lineIndex = 0;
+  for (const child of children) {
+    if (child.type !== "element") continue;
+    const rawClass = child.properties.className ?? child.properties.class;
+    const classes = Array.isArray(rawClass)
+      ? rawClass.map(String)
+      : typeof rawClass === "string"
+        ? rawClass.split(/\s+/).filter(Boolean)
+        : [];
+    if (!classes.includes("line")) continue;
+
+    if (highlightSet.has(lineIndex)) {
+      classes.push("line--highlighted");
+    }
+    if (addSet.has(lineIndex)) {
+      classes.push("line--diff-add");
+    } else if (removeSet.has(lineIndex)) {
+      classes.push("line--diff-remove");
+    } else if (isDiffLang) {
+      const text = extractPlainText(child);
+      if (text.startsWith("+") && !text.startsWith("+++")) {
+        classes.push("line--diff-add");
+      } else if (text.startsWith("-") && !text.startsWith("---")) {
+        classes.push("line--diff-remove");
+      }
+    }
+
+    const restProps = { ...(child.properties as Record<string, unknown>) };
+    delete restProps.class;
+    child.properties = {
+      ...(restProps as Element["properties"]),
+      className: classes,
+    };
+    lineIndex += 1;
+  }
 }
 
 function getCachedHighlight(key: string): Element["children"] | undefined {
@@ -68,36 +145,44 @@ export function resetHighlightCacheForTesting(): void {
   highlightCacheChars = 0;
 }
 
-export function getHighlightCacheStats(): { entries: number; sourceChars: number } {
+export function getHighlightCacheStats(): {
+  entries: number;
+  sourceChars: number;
+} {
   return { entries: highlightAstCache.size, sourceChars: highlightCacheChars };
 }
 
-export async function prepareArticlePresentation(tree: Root, cover?: ArticleCover) {
+export async function prepareArticlePresentation(
+  tree: Root,
+  cover?: ArticleCover,
+) {
   const fences = decorateArticleStructure(tree, cover).filter(
-    (fence): fence is typeof fence & { language: BundledLanguage } =>
+    (fence): fence is CodeFenceDecoration & { language: BundledLanguage } =>
       Object.hasOwn(bundledLanguages, fence.language),
   );
   if (fences.length === 0) return;
 
   const uncached: Array<{
-    code: Element;
-    source: string;
-    language: BundledLanguage;
+    fence: CodeFenceDecoration & { language: BundledLanguage };
     cacheKey: string | null;
   }> = [];
 
-  for (const { code, source, language } of fences) {
-    if (source.length <= MAX_SINGLE_FENCE_CHARS) {
-      const key = highlightCacheKey(language, source);
+  for (const fence of fences) {
+    const lineCount = fence.source.replace(/\n$/, "").split("\n").length;
+    const codeClasses = ["shiki-code"];
+    if (lineCount >= 2) codeClasses.push("shiki-code--numbered");
+
+    if (fence.source.length <= MAX_SINGLE_FENCE_CHARS) {
+      const key = highlightCacheKey(fence);
       const cachedChildren = getCachedHighlight(key);
       if (cachedChildren) {
-        code.children = cachedChildren;
-        code.properties.className = ["shiki-code"];
+        fence.code.children = cachedChildren;
+        fence.code.properties.className = codeClasses;
         continue;
       }
-      uncached.push({ code, source, language, cacheKey: key });
+      uncached.push({ fence, cacheKey: key });
     } else {
-      uncached.push({ code, source, language, cacheKey: null });
+      uncached.push({ fence, cacheKey: null });
     }
   }
 
@@ -106,20 +191,32 @@ export async function prepareArticlePresentation(tree: Root, cover?: ArticleCove
   if (highlighter === undefined) {
     highlighter = createHighlighter({
       themes: Object.values(themes),
-      langs: ["sql", "typescript", "tsx", "python", "bash", "json"],
+      langs: ["sql", "typescript", "tsx", "python", "bash", "json", "diff"],
     }).catch((error: unknown) => {
       highlighter = undefined;
       throw error;
     });
   }
   const engine = await highlighter;
-  await engine.loadLanguage(...new Set(uncached.map(({ language }) => language)));
-  for (const { code, source, language, cacheKey } of uncached) {
-    const result = engine.codeToHast(source, { lang: language, themes, defaultColor: false });
+  await engine.loadLanguage(
+    ...new Set(uncached.map(({ fence }) => fence.language)),
+  );
+  for (const { fence, cacheKey } of uncached) {
+    const result = engine.codeToHast(fence.source, {
+      lang: fence.language,
+      themes,
+      defaultColor: false,
+    });
     const pre = result.children[0] as Element;
     const highlightedChildren = (pre.children[0] as Element).children;
-    if (cacheKey) setCachedHighlight(cacheKey, highlightedChildren, source.length);
-    code.children = highlightedChildren;
-    code.properties.className = ["shiki-code"];
+    annotateHighlightedLines(highlightedChildren, fence);
+
+    if (cacheKey) {
+      setCachedHighlight(cacheKey, highlightedChildren, fence.source.length);
+    }
+    const lineCount = fence.source.replace(/\n$/, "").split("\n").length;
+    fence.code.children = highlightedChildren;
+    fence.code.properties.className =
+      lineCount >= 2 ? ["shiki-code", "shiki-code--numbered"] : ["shiki-code"];
   }
 }

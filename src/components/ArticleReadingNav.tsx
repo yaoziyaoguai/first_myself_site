@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { List } from "lucide-react";
+import { flashHeadingTarget } from "@/lib/headingFlash";
 
 type Section = { id: string; title: string; nested: boolean };
 
@@ -34,9 +35,12 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
         1,
         content.getBoundingClientRect().bottom + scrollY - window.innerHeight,
       );
-      const ratio = Math.min(1, Math.max(0, scrollY / travel));
-      setProgress(Math.round(100 * ratio));
-      laser.current?.style.setProperty("--reading-progress", ratio.toFixed(4));
+      const exactRatio = Math.min(1, Math.max(0, scrollY / travel));
+      laser.current?.style.setProperty(
+        "--reading-progress",
+        exactRatio.toFixed(4),
+      );
+      setProgress(Math.round(100 * exactRatio));
 
       if (scrollY <= 0 || scrollY >= travel) {
         dockHidden = false;
@@ -113,7 +117,9 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
             onClick={() => {
               setActive(index);
               if (disclosure.current) disclosure.current.open = false;
-              document.getElementById(section.id)?.focus({ preventScroll: true });
+              const target = document.getElementById(section.id);
+              target?.focus({ preventScroll: true });
+              flashHeadingTarget(target);
             }}
           >
             {section.title}
@@ -131,7 +137,11 @@ export function ArticleReadingNav({ articleSlug }: { articleSlug: string }) {
         value={progress}
         aria-label="阅读进度"
       />
-      <span ref={laser} className="reading-progress-laser" aria-hidden="true" />
+      <span
+        ref={laser}
+        className="reading-progress-laser"
+        aria-hidden="true"
+      />
       {sections.length >= 3 && (
         <aside className="reading-nav">
           <nav aria-label="本文目录" className="reading-nav-desktop">

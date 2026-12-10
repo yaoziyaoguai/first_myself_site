@@ -23,15 +23,21 @@ export async function Footer() {
 
   return (
     <footer className="site-footer">
-      <div className="site-shell grid gap-6 py-9 md:grid-cols-[1fr_auto] md:items-end">
+      <div className="site-shell grid gap-6 py-10 md:grid-cols-[1fr_auto] md:items-end">
         <div>
-          <p className="flex flex-wrap items-baseline gap-2.5 text-sm font-semibold">
-            {name}{" "}
-            <span className="font-mono text-[0.68rem] font-normal tracking-wide text-muted-foreground">
-              / 精密工程志
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="colophon-brand-mark" aria-hidden="true">[JW]</span>
+            <p className="flex flex-wrap items-baseline gap-2 text-sm font-semibold">
+              {name}
+              <span className="font-mono text-[0.68rem] font-normal tracking-wide text-muted-foreground">
+                / 精密工程志
+              </span>
+            </p>
+            <span className="colophon-spec-pill" aria-hidden="true">
+              264° OKLCH · GEIST
             </span>
-          </p>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
+          </div>
+          <p className="mt-2.5 max-w-xl text-sm leading-6 text-muted-foreground">
             {bioShort}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs text-muted-foreground">
@@ -65,6 +71,9 @@ export async function Footer() {
           <Link className="footer-link" href="/rss.xml" prefetch={false}>
             RSS
           </Link>
+          <span className="colophon-kbd-hint" aria-hidden="true">
+            ⌘K 速查
+          </span>
         </div>
       </div>
     </footer>
