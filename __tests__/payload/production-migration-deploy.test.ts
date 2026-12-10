@@ -123,6 +123,30 @@ describe("production migration deployment", () => {
     expect(packageJson.devDependencies).toHaveProperty("shadcn");
   });
 
+  it("grants the non-root nextjs runtime user write ownership of /app/.next while keeping server sources read-only", () => {
+    const dockerfile = readFileSync(
+      resolve(process.cwd(), "docker/Dockerfile"),
+      "utf8",
+    );
+    const adduserIndex = dockerfile.indexOf("adduser --system --uid 1001");
+    const copyNextIndex = dockerfile.indexOf(
+      "COPY --chown=nextjs:nodejs --from=builder /app/.next ./.next",
+    );
+    const cacheDirIndex = dockerfile.indexOf("mkdir -p /app/media /app/.next/cache");
+    const userSwitchIndex = dockerfile.indexOf("USER nextjs");
+
+    expect(adduserIndex).toBeGreaterThan(-1);
+    expect(copyNextIndex).toBeGreaterThan(adduserIndex);
+    expect(cacheDirIndex).toBeGreaterThan(copyNextIndex);
+    expect(userSwitchIndex).toBeGreaterThan(cacheDirIndex);
+    expect(dockerfile).toContain(
+      "chown -R nextjs:nodejs /app/media /app/.next/cache",
+    );
+    // 源码与 node_modules 必须保持 root:root 只读，遵循最小权限原则
+    expect(dockerfile).not.toContain("--chown=nextjs:nodejs --from=production-deps");
+    expect(dockerfile).not.toContain("--chown=nextjs:nodejs --from=builder /app/src");
+  });
+
   it("points the production CLI at a directory containing only executable migrations", () => {
     const migrationDir = resolve(process.cwd(), "src/payload/migrations");
     const nonMigrationFiles = readdirSync(migrationDir)
