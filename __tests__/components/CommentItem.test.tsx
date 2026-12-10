@@ -151,7 +151,7 @@ describe("CommentItem", () => {
     expect(mockDelete).toHaveBeenCalledWith("1");
   });
 
-  it("should format time correctly", () => {
+  it("should format time deterministically in Asia/Shanghai regardless of host timezone", () => {
     render(
       <CommentItem
         comment={mockComment}
@@ -159,8 +159,8 @@ describe("CommentItem", () => {
       />
     );
 
-    // Check for formatted time (format may vary by locale)
-    expect(screen.getByText(/2026/)).toBeInTheDocument();
+    // 2026-04-17T10:00:00.000Z === Asia/Shanghai 2026-04-17 18:00
+    expect(screen.getByText("2026-04-17 18:00")).toBeInTheDocument();
   });
 
   describe("depth limitations", () => {

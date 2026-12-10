@@ -109,4 +109,52 @@ describe("ArticleReadingNav", () => {
     expect(Number(laser.style.getPropertyValue("--reading-progress"))).toBe(1);
     expect(shell).not.toHaveAttribute("data-dock-hidden");
   });
+
+  it("batches all geometry reads before DOM writes on scroll frames", () => {
+    const ops: string[] = [];
+    vi.stubGlobal("scrollY", 250);
+    vi.stubGlobal("innerHeight", 800);
+    const { container } = render(<Article />);
+    act(() => frame(0));
+
+    const content = document.getElementById("article-content")!;
+    const nav = container.querySelector<HTMLElement>(".site-nav")!;
+    const shell = container.querySelector<HTMLElement>(".site-shell")!;
+    const laser = container.querySelector<HTMLElement>(".reading-progress-laser")!;
+
+    vi.spyOn(content, "getBoundingClientRect").mockImplementation(() => {
+      ops.push("read:content");
+      return new DOMRect(0, -250, 400, 3000);
+    });
+    vi.spyOn(nav, "getBoundingClientRect").mockImplementation(() => {
+      ops.push("read:nav");
+      return new DOMRect(0, 0, 1200, 60);
+    });
+    for (const heading of content.querySelectorAll<HTMLElement>(":is(h2, h3)[id]")) {
+      vi.spyOn(heading, "getBoundingClientRect").mockImplementation(() => {
+        ops.push(`read:heading:${heading.id}`);
+        return new DOMRect(0, 200, 400, 32);
+      });
+    }
+    const origSetProp = laser.style.setProperty.bind(laser.style);
+    vi.spyOn(laser.style, "setProperty").mockImplementation((prop, val, pri) => {
+      ops.push(`write:laser:${prop}`);
+      return origSetProp(prop, val, pri);
+    });
+    const origToggle = shell.toggleAttribute.bind(shell);
+    vi.spyOn(shell, "toggleAttribute").mockImplementation((name, force) => {
+      ops.push(`write:shell:${name}`);
+      return origToggle(name, force);
+    });
+
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+      frame(16);
+    });
+
+    const lastRead = ops.findLastIndex((op) => op.startsWith("read:"));
+    const firstWrite = ops.findIndex((op) => op.startsWith("write:"));
+    expect(lastRead).toBeGreaterThan(-1);
+    expect(firstWrite).toBeGreaterThan(lastRead);
+  });
 });

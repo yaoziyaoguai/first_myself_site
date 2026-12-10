@@ -4,6 +4,14 @@ import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 
 const PROXIMITY_RADIUS_PX = 140;
 
+function prefersReducedMotion(): boolean {
+  return Boolean(
+    typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+}
+
 export function SpotlightSurfaces({
   children,
   className,
@@ -41,7 +49,8 @@ export function SpotlightSurfaces({
       const stage = root.querySelector<HTMLElement>(".hero-optical-stage");
 
       if (!active) {
-        for (const card of cards) {
+        for (let i = 0; i < cards.length; i++) {
+          const card = cards[i]!;
           if (card.style.getPropertyValue("--spot-opacity") !== "0") {
             card.style.setProperty("--spot-opacity", "0");
           }
@@ -53,15 +62,19 @@ export function SpotlightSurfaces({
         return;
       }
 
-      // 阶段 1：集中读取所有卡片与光学主舞台几何边界，避免读写交错触发强制回流。
-      const cardMeasurements: { card: HTMLElement; bounds: DOMRect }[] = [];
-      for (const card of cards) {
-        cardMeasurements.push({ card, bounds: card.getBoundingClientRect() });
+      // Phase 1: 集中批量读取所有几何布局（严格在任何 style 写入之前完成）
+      const cardBounds: DOMRect[] = new Array(cards.length);
+      for (let i = 0; i < cards.length; i++) {
+        cardBounds[i] = cards[i]!.getBoundingClientRect();
       }
       const stageRect = stage ? stage.getBoundingClientRect() : null;
 
-      // 阶段 2：集中写入 CSS 自定义属性，跳过已归零的远距卡片写入。
-      for (const { card, bounds } of cardMeasurements) {
+      // Phase 2: 集中批量写入 CSS 自定义属性；跳过隐藏 Tab 中的零尺寸卡片及已归零远距卡片
+      for (let i = 0; i < cards.length; i++) {
+        const card = cards[i]!;
+        const bounds = cardBounds[i]!;
+        if (bounds.width <= 0 && bounds.height <= 0) continue;
+
         const dx = Math.max(bounds.left - x, 0, x - bounds.right);
         const dy = Math.max(bounds.top - y, 0, y - bounds.bottom);
         const distance = Math.hypot(dx, dy);
@@ -83,22 +96,20 @@ export function SpotlightSurfaces({
       }
 
       if (stage && stageRect && stageRect.width > 0 && stageRect.height > 0) {
-        const nx = Math.max(
-          -1,
-          Math.min(1, ((x - stageRect.left) / stageRect.width - 0.5) * 2),
-        );
-        const ny = Math.max(
-          -1,
-          Math.min(1, ((y - stageRect.top) / stageRect.height - 0.5) * 2),
-        );
+        const rawX = ((x - stageRect.left) / stageRect.width - 0.5) * 2;
+        const rawY = ((y - stageRect.top) / stageRect.height - 0.5) * 2;
+        const nx = Math.max(-1, Math.min(1, rawX));
+        const ny = Math.max(-1, Math.min(1, rawY));
         stage.style.setProperty("--stage-px", nx.toFixed(3));
         stage.style.setProperty("--stage-py", ny.toFixed(3));
       }
     });
   };
 
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "mouse") return;
+  // 使用捕获阶段注册 rAF，保证本组件的纯 CSS 变量读写优先于子组件 HeroOpticalStage 的文本 DOM 更新，
+  // 杜绝同帧内「写 textContent -> 读 getBoundingClientRect()」的跨组件强制同步回流。
+  const onPointerMoveCapture = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse" || prefersReducedMotion()) return;
     pointerRef.current = {
       x: event.clientX,
       y: event.clientY,
@@ -117,7 +128,7 @@ export function SpotlightSurfaces({
     <div
       ref={containerRef}
       className={className}
-      onPointerMove={onPointerMove}
+      onPointerMoveCapture={onPointerMoveCapture}
       onPointerLeave={onPointerLeave}
     >
       {children}

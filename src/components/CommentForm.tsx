@@ -1,16 +1,22 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "./ui/button";
 import { cn } from "@/lib/utils";
-import { Send, Loader2 } from "lucide-react";
+import { AtSign, Loader2, Mail, Send } from "lucide-react";
 
 interface CommentFormProps {
-  onSubmit: (content: string, authorName: string, authorEmail: string) => Promise<void>;
+  onSubmit: (
+    content: string,
+    authorName: string,
+    authorEmail: string,
+  ) => Promise<void>;
   submitLabel?: string;
   isSubmitting?: boolean;
   compact?: boolean;
 }
+
+const MAX_CHARS = 1000;
 
 export function CommentForm({
   onSubmit,
@@ -22,36 +28,34 @@ export function CommentForm({
   const [authorName, setAuthorName] = useState("");
   const [authorEmail, setAuthorEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const isComposingRef = useRef(false);
   const nameId = useId();
   const emailId = useId();
-  const charCount = content.length;
+  const charCount = Math.min(content.length, MAX_CHARS);
 
-  const MAX_CHARS = 1000;
+  const ringCircumference = 2 * Math.PI * 6;
+  const progressRatio = Math.min(1, charCount / MAX_CHARS);
+  const strokeDashoffset = ringCircumference * (1 - progressRatio);
+  const nearLimit = charCount > MAX_CHARS * 0.9;
 
   const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const value = e.target.value;
-    if (value.length <= MAX_CHARS) {
+    // 中文拼音组词（composition）期间暂不硬拦未上屏字母，避免临近 1000 字时整次组词被吞
+    if (isComposingRef.current || value.length <= MAX_CHARS) {
       setContent(value);
       setError(null);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    // 验证内容
-    const trimmedContent = content.trim();
+  const submitForm = async () => {
+    const clampedContent =
+      content.length > MAX_CHARS ? content.slice(0, MAX_CHARS) : content;
+    const trimmedContent = clampedContent.trim();
     if (!trimmedContent) {
       setError("评论内容不能为空");
       return;
     }
 
-    if (trimmedContent.length > MAX_CHARS) {
-      setError(`评论内容不能超过 ${MAX_CHARS} 字符`);
-      return;
-    }
-
-    // 验证邮箱格式（如果提供了）
     if (authorEmail) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(authorEmail)) {
@@ -61,8 +65,11 @@ export function CommentForm({
     }
 
     try {
-      await onSubmit(trimmedContent, authorName.trim() || "匿名用户", authorEmail.trim());
-      // 清空表单
+      await onSubmit(
+        trimmedContent,
+        authorName.trim() || "匿名用户",
+        authorEmail.trim(),
+      );
       setContent("");
       setAuthorName("");
       setAuthorEmail("");
@@ -72,16 +79,69 @@ export function CommentForm({
     }
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitForm();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key === "Enter" &&
+      (event.metaKey || event.ctrlKey) &&
+      !event.nativeEvent.isComposing &&
+      !isComposingRef.current
+    ) {
+      event.preventDefault();
+      if (!isSubmitting && content.trim()) {
+        void submitForm();
+      }
+    }
+  };
+
   return (
-    <form noValidate onSubmit={handleSubmit} className={cn("space-y-3", compact && "space-y-2")}>
-      <div className={cn("grid gap-3", !compact && "sm:grid-cols-2")}>
-          <div>
-            <label
-              htmlFor={nameId}
-              className="block text-sm font-medium text-muted-foreground mb-1"
-            >
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      className={cn("annotation-deck", compact && "annotation-deck--compact")}
+    >
+      <div className="annotation-deck__canvas">
+        <textarea
+          value={content}
+          onChange={handleContentChange}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isComposingRef.current = false;
+            const committed = event.currentTarget.value;
+            setContent(
+              committed.length > MAX_CHARS
+                ? committed.slice(0, MAX_CHARS)
+                : committed,
+            );
+          }}
+          onKeyDown={handleKeyDown}
+          aria-label={compact ? "回复内容" : "评论内容"}
+          placeholder="写下你的评论..."
+          rows={compact ? 3 : 4}
+          className="annotation-deck__textarea"
+          disabled={isSubmitting}
+        />
+      </div>
+
+      {error && (
+        <div role="alert" className="annotation-deck__error">
+          {error}
+        </div>
+      )}
+
+      <div className="annotation-deck__bar">
+        <div className="annotation-deck__identity">
+          <div className="annotation-deck__field">
+            <label htmlFor={nameId} className="sr-only">
               昵称（可选）
             </label>
+            <AtSign size={13} aria-hidden="true" />
             <input
               type="text"
               id={nameId}
@@ -89,93 +149,81 @@ export function CommentForm({
               onChange={(e) => setAuthorName(e.target.value)}
               placeholder="匿名用户"
               maxLength={30}
-              className={cn(
-                "min-h-11 w-full rounded-md border border-border bg-[var(--surface-subtle)]/65 px-3 py-2 text-sm transition-colors",
-                "focus:border-brand-ink focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/30",
-                "placeholder:text-muted-foreground"
-              )}
+              className="annotation-deck__input"
             />
           </div>
-          {!compact && <div>
-            <label
-              htmlFor={emailId}
-              className="block text-sm font-medium text-muted-foreground mb-1"
-            >
-              邮箱（可选）
-            </label>
-            <input
-              type="email"
-              id={emailId}
-              value={authorEmail}
-              onChange={(e) => setAuthorEmail(e.target.value)}
-              placeholder="your@email.com"
-              maxLength={100}
-              className={cn(
-                "min-h-11 w-full rounded-md border border-border bg-[var(--surface-subtle)]/65 px-3 py-2 text-sm transition-colors",
-                "focus:border-brand-ink focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/30",
-                "placeholder:text-muted-foreground"
-              )}
-            />
-          </div>}
-      </div>
-
-      {/* 评论内容输入 */}
-      <div>
-        <textarea
-          value={content}
-          onChange={handleContentChange}
-          aria-label={compact ? "回复内容" : "评论内容"}
-          placeholder="写下你的评论..."
-          rows={compact ? 3 : 4}
-          maxLength={MAX_CHARS}
-          className={cn(
-            "w-full resize-y rounded-md border border-border bg-[var(--surface-subtle)]/65 px-3 py-3 text-sm leading-6 transition-colors",
-            "focus:border-brand-ink focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/30",
-            "placeholder:text-muted-foreground"
+          {!compact && (
+            <div className="annotation-deck__field">
+              <label htmlFor={emailId} className="sr-only">
+                邮箱（可选，不公开）
+              </label>
+              <Mail size={13} aria-hidden="true" />
+              <input
+                type="email"
+                id={emailId}
+                value={authorEmail}
+                onChange={(e) => setAuthorEmail(e.target.value)}
+                placeholder="your@email.com"
+                maxLength={100}
+                className="annotation-deck__input"
+              />
+            </div>
           )}
-          disabled={isSubmitting}
-        />
-        {/* 字符计数 */}
-        <div className="flex justify-between items-center mt-1">
+        </div>
+
+        <div className="annotation-deck__actions">
+          <span className="annotation-deck__gauge" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16">
+              <circle
+                cx="8"
+                cy="8"
+                r="6"
+                fill="none"
+                stroke="currentColor"
+                strokeOpacity="0.2"
+                strokeWidth="1.6"
+              />
+              <circle
+                cx="8"
+                cy="8"
+                r="6"
+                fill="none"
+                stroke={nearLimit ? "var(--destructive)" : "var(--brand-ink)"}
+                strokeWidth="1.6"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={strokeDashoffset}
+                strokeLinecap="round"
+                transform="rotate(-90 8 8)"
+              />
+            </svg>
+          </span>
           <span
             className={cn(
-              "text-xs",
-              charCount > MAX_CHARS * 0.9
-                ? "text-destructive"
-                : "text-muted-foreground"
+              "font-mono text-[0.7rem] tabular-nums",
+              nearLimit ? "text-destructive" : "text-muted-foreground",
             )}
           >
             {charCount} / {MAX_CHARS}
           </span>
-        </div>
-      </div>
 
-      {/* 错误信息 */}
-      {error && (
-        <div role="alert" className="border-l-2 border-destructive bg-destructive/5 px-3 py-2 text-sm text-destructive">
-          {error}
+          <Button
+            type="submit"
+            disabled={isSubmitting || !content.trim()}
+            className="min-h-11 px-4"
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                提交中...
+              </>
+            ) : (
+              <>
+                <Send className="mr-1.5 size-3.5" />
+                {submitLabel}
+              </>
+            )}
+          </Button>
         </div>
-      )}
-
-      {/* 提交按钮 */}
-      <div className="flex justify-end">
-        <Button
-          type="submit"
-          disabled={isSubmitting || !content.trim()}
-          size={compact ? "sm" : "default"}
-        >
-          {isSubmitting ? (
-            <>
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              提交中...
-            </>
-          ) : (
-            <>
-              <Send className="w-4 h-4 mr-2" />
-              {submitLabel}
-            </>
-          )}
-        </Button>
       </div>
     </form>
   );

@@ -26,6 +26,13 @@ import {
  *    独立复核保持逐字节一致。
  */
 
+export type ReplaceFieldConflict = "caption" | "summary";
+
+export type ReplaceBaselineMetadata = {
+  caption: string;
+  summary?: string;
+};
+
 export type ClientPreflightResult =
   | {
       ok: true;
@@ -51,6 +58,9 @@ export type InsertResult =
       normalizations: string[];
       adaptations: string[];
       cursorAfter: number;
+      resolvedCaption: string;
+      resolvedSummary: string;
+      conflicts: ReplaceFieldConflict[];
     }
   | {
       ok: false;
@@ -67,14 +77,83 @@ export type UploadInput = {
   targetId?: string;
   /** 操作模式：insert 在光标处插入新块；replace 原地替换文中已有 targetId 的代码块。 */
   mode?: "insert" | "replace";
+  /** 切换到「更新已有块」时面板读取的基线元数据，用于区分面板显式编辑与仅沿用旧块快照。 */
+  baselineMetadata?: ReplaceBaselineMetadata;
   /** 文章当前正文，用于解析已有块、生成不冲突 id 或定位原地替换区间。 */
   currentMarkdown: string;
+  /** 上传完成合并瞬间读取最新正文，防止网络等待期间作者在编辑器输入的内容被旧快照覆盖。 */
+  getCurrentMarkdown?: () => string;
   /** 插入位置（基于 LF 归一化正文的 UTF-16 偏移），insert 模式下默认追加到末尾。 */
   offset?: number;
+  /** 上传完成时若正文已发生编辑，用于读取最新光标位置。 */
+  getCursorOffset?: () => number | undefined;
 };
 
 export function normalizeMarkdownLineEndings(markdown: string): string {
   return markdown.replace(/\r\n?/g, "\n");
+}
+
+export function resolveReplacedMarkerMetadata(input: {
+  panelCaption: string;
+  panelSummary: string;
+  latestCaption: string;
+  latestSummary: string;
+  baseline?: ReplaceBaselineMetadata;
+}): {
+  caption: string;
+  summary: string;
+  conflicts: ReplaceFieldConflict[];
+} {
+  const baseCaption = (input.baseline?.caption ?? input.latestCaption).trim();
+  const baseSummary = (input.baseline?.summary ?? input.latestSummary).trim();
+  const panelCaption = input.panelCaption.trim();
+  const panelSummary = input.panelSummary.trim();
+  const latestCaption = input.latestCaption.trim();
+  const latestSummary = input.latestSummary.trim();
+
+  const conflicts: ReplaceFieldConflict[] = [];
+
+  const panelCaptionChanged = panelCaption !== baseCaption;
+  const markdownCaptionChanged = latestCaption !== baseCaption;
+  let resolvedCaption: string;
+  if (panelCaptionChanged && !markdownCaptionChanged) {
+    resolvedCaption = panelCaption;
+  } else if (!panelCaptionChanged && markdownCaptionChanged) {
+    resolvedCaption = latestCaption;
+  } else if (
+    panelCaptionChanged &&
+    markdownCaptionChanged &&
+    panelCaption !== latestCaption
+  ) {
+    resolvedCaption = latestCaption;
+    conflicts.push("caption");
+  } else {
+    resolvedCaption = latestCaption;
+  }
+
+  const panelSummaryChanged = panelSummary !== baseSummary;
+  const markdownSummaryChanged = latestSummary !== baseSummary;
+  let resolvedSummary: string;
+  if (panelSummaryChanged && !markdownSummaryChanged) {
+    resolvedSummary = panelSummary;
+  } else if (!panelSummaryChanged && markdownSummaryChanged) {
+    resolvedSummary = latestSummary;
+  } else if (
+    panelSummaryChanged &&
+    markdownSummaryChanged &&
+    panelSummary !== latestSummary
+  ) {
+    resolvedSummary = latestSummary;
+    conflicts.push("summary");
+  } else {
+    resolvedSummary = latestSummary;
+  }
+
+  return {
+    caption: resolvedCaption,
+    summary: resolvedSummary,
+    conflicts,
+  };
 }
 
 export function nextInteractiveId(markdown: string): string {
@@ -163,20 +242,32 @@ export function replaceMarkerInMarkdown(
 
 /**
  * 仅修改已有互动块的可见标题/说明（保留既有 sha256，不重新上传文件）。
+ * 若传入 `baseline`，则按字段级变更判断，避免覆盖作者在 Markdown 中刚修改的另一字段或同字段冲突内容。
  */
 export function updateMarkerMetadataInMarkdown(
   markdown: string,
   targetId: string,
-  input: { caption: string; summary?: string },
+  input: {
+    caption: string;
+    summary?: string;
+    baseline?: ReplaceBaselineMetadata;
+  },
 ):
-  | { ok: true; markdown: string; cursorAfter: number }
+  | {
+      ok: true;
+      markdown: string;
+      cursorAfter: number;
+      resolvedCaption: string;
+      resolvedSummary: string;
+      conflicts: ReplaceFieldConflict[];
+    }
   | { ok: false; message: string } {
   const caption = input.caption.trim();
   if (!caption) return { ok: false, message: "请填写互动内容标题（caption）" };
   if ([...caption].length > 200) {
     return { ok: false, message: "标题最多 200 个字符" };
   }
-  const summary = input.summary?.trim();
+  const summary = input.summary?.trim() ?? "";
   if (summary && [...summary].length > 1_000) {
     return { ok: false, message: "补充说明最多 1000 个字符" };
   }
@@ -191,18 +282,40 @@ export function updateMarkerMetadataInMarkdown(
       message: `当前正文中未找到 id 为 "${targetId}" 的已绑定互动块`,
     };
   }
-  return replaceMarkerInMarkdown(source, targetId, {
+
+  const merged = input.baseline
+    ? resolveReplacedMarkerMetadata({
+        panelCaption: caption,
+        panelSummary: summary,
+        latestCaption: target.marker.caption,
+        latestSummary: target.marker.summary ?? "",
+        baseline: input.baseline,
+      })
+    : {
+        caption,
+        summary,
+        conflicts: [] as ReplaceFieldConflict[],
+      };
+
+  const replaced = replaceMarkerInMarkdown(source, targetId, {
     version: 1,
     id: targetId,
     sha256: target.marker.sha256,
-    caption,
-    ...(summary ? { summary } : {}),
+    caption: merged.caption,
+    ...(merged.summary ? { summary: merged.summary } : {}),
   });
+  if (!replaced.ok) return replaced;
+  return {
+    ...replaced,
+    resolvedCaption: merged.caption,
+    resolvedSummary: merged.summary,
+    conflicts: merged.conflicts,
+  };
 }
 
 async function computeWebSha256(bytes: Uint8Array): Promise<string> {
   if (!globalThis.crypto?.subtle) {
-    throw new Error("当前浏览器环境不支持 Web Crypto（需使用 HTTPS 或 localhost 访问后台）");
+    throw new Error("当前浏览器环境不支持 Web Crypto（需使用安全上下文或 localhost 访问后台）");
   }
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
@@ -329,7 +442,7 @@ export async function uploadAndInsert(
   if ([...caption].length > 200) {
     return { ok: false, message: "说明最多 200 个字符" };
   }
-  const summary = input.summary?.trim();
+  const summary = input.summary?.trim() ?? "";
   if (summary && [...summary].length > 1_000) {
     return { ok: false, message: "补充说明最多 1000 个字符" };
   }
@@ -342,13 +455,20 @@ export async function uploadAndInsert(
   });
   const usedIds = new Set(markers.map(({ marker }) => marker.id));
 
+  const requestedCustomId = mode === "insert" ? input.targetId?.trim() : undefined;
   let resolvedId: string;
+  let effectiveReplaceBaseline: ReplaceBaselineMetadata | undefined;
   if (mode === "replace") {
     const targetId = input.targetId?.trim() ?? "";
-    if (!targetId || !usedIds.has(targetId)) {
+    const initialTarget = markers.find(({ marker }) => marker.id === targetId);
+    if (!targetId || !initialTarget) {
       return { ok: false, message: "请选择当前正文中已有的互动块进行更新" };
     }
     resolvedId = targetId;
+    effectiveReplaceBaseline = input.baselineMetadata ?? {
+      caption: initialTarget.marker.caption,
+      summary: initialTarget.marker.summary ?? "",
+    };
   } else {
     if (markers.length >= INTERACTIVE_HTML_LIMITS.maxBlocksPerArticle) {
       return {
@@ -356,26 +476,30 @@ export async function uploadAndInsert(
         message: `每篇文章最多 ${INTERACTIVE_HTML_LIMITS.maxBlocksPerArticle} 个互动块，请改用「更新已有块」`,
       };
     }
-    const customId = input.targetId?.trim();
-    if (customId) {
-      if (!INTERACTIVE_HTML_ID_PATTERN.test(customId)) {
+    if (requestedCustomId) {
+      if (!INTERACTIVE_HTML_ID_PATTERN.test(requestedCustomId)) {
         return {
           ok: false,
           message:
             "自定义 id 必须以小写字母开头，仅含小写字母、数字与短横线（最长 48 位）",
         };
       }
-      if (usedIds.has(customId)) {
+      if (usedIds.has(requestedCustomId)) {
         return {
           ok: false,
-          message: `互动块 id "${customId}" 已存在，请更换 id 或切换到「更新已有块」`,
+          message: `互动块 id "${requestedCustomId}" 已存在，请更换 id 或切换到「更新已有块」`,
         };
       }
-      resolvedId = customId;
+      resolvedId = requestedCustomId;
     } else {
       resolvedId = nextInteractiveId(normalizedMarkdown);
     }
   }
+
+  const initialOffset = Math.min(
+    Math.max(input.offset ?? normalizedMarkdown.length, 0),
+    normalizedMarkdown.length,
+  );
 
   const preflight = await preflightInteractiveHtmlFile(input.file);
   if (!preflight.ok) {
@@ -428,17 +552,42 @@ export async function uploadAndInsert(
     return { ok: false, message: "服务端返回的元数据与本地不一致，请重新上传" };
   }
 
-  const marker: InteractiveHtmlMarker = {
-    version: 1,
-    id: resolvedId,
-    sha256: preflight.sha256,
-    caption,
-    ...(summary ? { summary } : {}),
-  };
+  // 上传落库完成后重新读取编辑器最新正文，避免网络往返期间作者新增或修改的正文被旧快照覆盖。
+  const latestMarkdown = normalizeMarkdownLineEndings(
+    input.getCurrentMarkdown ? input.getCurrentMarkdown() : input.currentMarkdown,
+  );
 
   if (mode === "replace") {
+    const latestExtracted = extractInteractiveMarkers(latestMarkdown, {
+      allowLocalPath: false,
+    });
+    const latestTarget = latestExtracted.markers.find(
+      ({ marker: item }) => item.id === resolvedId,
+    );
+    if (!latestTarget) {
+      return {
+        ok: false,
+        message: `当前正文中未找到 id 为 "${resolvedId}" 的合法互动块`,
+      };
+    }
+
+    const mergedMeta = resolveReplacedMarkerMetadata({
+      panelCaption: caption,
+      panelSummary: summary,
+      latestCaption: latestTarget.marker.caption,
+      latestSummary: latestTarget.marker.summary ?? "",
+      baseline: effectiveReplaceBaseline,
+    });
+
+    const marker: InteractiveHtmlMarker = {
+      version: 1,
+      id: resolvedId,
+      sha256: preflight.sha256,
+      caption: mergedMeta.caption,
+      ...(mergedMeta.summary ? { summary: mergedMeta.summary } : {}),
+    };
     const replaced = replaceMarkerInMarkdown(
-      normalizedMarkdown,
+      latestMarkdown,
       resolvedId,
       marker,
     );
@@ -452,16 +601,58 @@ export async function uploadAndInsert(
       normalizations: preflight.normalizations,
       adaptations: preflight.adaptations,
       cursorAfter: replaced.cursorAfter,
+      resolvedCaption: mergedMeta.caption,
+      resolvedSummary: mergedMeta.summary,
+      conflicts: mergedMeta.conflicts,
     };
   }
 
+  const latestMarkers = extractInteractiveMarkers(latestMarkdown, {
+    allowLocalPath: false,
+  }).markers;
+  if (latestMarkers.length >= INTERACTIVE_HTML_LIMITS.maxBlocksPerArticle) {
+    return {
+      ok: false,
+      message: `每篇文章最多 ${INTERACTIVE_HTML_LIMITS.maxBlocksPerArticle} 个互动块，请改用「更新已有块」`,
+    };
+  }
+  const latestUsedIds = new Set(latestMarkers.map(({ marker: item }) => item.id));
+  if (requestedCustomId && latestUsedIds.has(requestedCustomId)) {
+    return {
+      ok: false,
+      message: `互动块 id "${requestedCustomId}" 已存在，请更换 id 或切换到「更新已有块」`,
+    };
+  }
+  if (!requestedCustomId && latestUsedIds.has(resolvedId)) {
+    resolvedId = nextInteractiveId(latestMarkdown);
+  }
+
+  const marker: InteractiveHtmlMarker = {
+    version: 1,
+    id: resolvedId,
+    sha256: preflight.sha256,
+    caption,
+    ...(summary ? { summary } : {}),
+  };
+
+  let effectiveOffset: number;
+  if (latestMarkdown === normalizedMarkdown) {
+    effectiveOffset = initialOffset;
+  } else {
+    const before0 = normalizedMarkdown.slice(0, initialOffset);
+    const after0 = normalizedMarkdown.slice(initialOffset);
+    if (after0.length > 0 && latestMarkdown.endsWith(after0)) {
+      effectiveOffset = latestMarkdown.length - after0.length;
+    } else if (initialOffset < normalizedMarkdown.length && latestMarkdown.startsWith(before0)) {
+      effectiveOffset = initialOffset;
+    } else {
+      effectiveOffset = input.getCursorOffset?.() ?? latestMarkdown.length;
+    }
+  }
+
   const block = canonicalFence(marker);
-  // 统一在 normalizedMarkdown 上切片插入，彻底根除 CRLF 与 textarea LF 偏移失配劈裂正文的问题。
-  const inserted = insertAt(
-    normalizedMarkdown,
-    input.offset ?? normalizedMarkdown.length,
-    block,
-  );
+  // 统一在最新 LF 归一化正文上切片插入，同时消除 CRLF 偏移失配与异步上传正文覆盖。
+  const inserted = insertAt(latestMarkdown, effectiveOffset, block);
   return {
     ok: true,
     markdown: inserted.markdown,
@@ -471,5 +662,8 @@ export async function uploadAndInsert(
     normalizations: preflight.normalizations,
     adaptations: preflight.adaptations,
     cursorAfter: inserted.cursorAfter,
+    resolvedCaption: caption,
+    resolvedSummary: summary,
+    conflicts: [],
   };
 }

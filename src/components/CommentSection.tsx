@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { CommentItem } from "./CommentItem";
 import { CommentForm } from "./CommentForm";
 import { Button } from "./ui/button";
@@ -13,11 +13,18 @@ import {
   type Comment,
 } from "@/lib/comments";
 
+export interface InitialCommentsData {
+  docs: Comment[];
+  totalDocs: number;
+  totalPages: number;
+}
+
 interface CommentSectionProps {
   targetId: string;
   targetType: "blog" | "project";
   className?: string;
   initialIsAdmin: boolean;
+  initialData?: InitialCommentsData;
 }
 
 export function CommentSection({
@@ -25,34 +32,58 @@ export function CommentSection({
   targetType,
   className,
   initialIsAdmin,
+  initialData,
 }: CommentSectionProps) {
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [comments, setComments] = useState<Comment[]>(
+    () => initialData?.docs ?? [],
+  );
+  const [loading, setLoading] = useState(() => initialData === undefined);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [totalCount, setTotalCount] = useState(0);
-
-  // 加载评论，并在目标切换或组件卸载时忽略过期响应。
+  // 仅记录「已成功加载到的最高页码」；翻页请求失败时绝不提前递增，避免重试时跳过失败页。
+  const [loadedPage, setLoadedPage] = useState(() =>
+    initialData !== undefined ? 1 : 0,
+  );
+  const [hasMore, setHasMore] = useState(
+    () => (initialData ? initialData.totalPages > 1 : false),
+  );
+  const [totalCount, setTotalCount] = useState(
+    () => initialData?.totalDocs ?? 0,
+  );
+  const currentKey = `${targetType}:${targetId}`;
+  const seededFirstPageKey = useRef(
+    initialData !== undefined ? currentKey : null,
+  );
+  const activeTargetKeyRef = useRef(currentKey);
   useEffect(() => {
-    let cancelled = false;
+    activeTargetKeyRef.current = currentKey;
+  }, [currentKey]);
 
-    async function loadComments() {
+  // 若服务端已直出第 1 页评论，直接跳过首屏 GET /api/comments 瀑布请求；仅在未预注入或切换文章时拉取第 1 页。
+  useEffect(() => {
+    const key = `${targetType}:${targetId}`;
+    if (seededFirstPageKey.current === key) {
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    async function loadFirstPage() {
       try {
-        const result = await getComments(targetId, targetType, 10, page);
+        const result = await getComments(targetId, targetType, 10, 1);
         if (cancelled) return;
 
-        setComments((previous) =>
-          page === 1
-            ? result.docs
-            : [...previous, ...result.docs]
-        );
+        seededFirstPageKey.current = key;
+        setComments(result.docs);
+        setLoadedPage(1);
         setTotalCount(result.totalDocs);
-        setHasMore(result.totalPages > page);
+        setHasMore(result.totalPages > 1);
         setError(null);
       } catch (err) {
         if (cancelled) return;
+        setLoadedPage(0);
         setError("加载评论失败，请稍后重试");
         console.error("Failed to load comments:", err);
       } finally {
@@ -60,18 +91,17 @@ export function CommentSection({
       }
     }
 
-    void loadComments();
+    void loadFirstPage();
 
     return () => {
       cancelled = true;
     };
-  }, [targetId, targetType, page]);
+  }, [targetId, targetType]);
 
-  // 处理新评论提交
   const handleSubmitComment = async (
     content: string,
     authorName: string,
-    authorEmail: string
+    authorEmail: string,
   ) => {
     setSubmitting(true);
     try {
@@ -83,7 +113,6 @@ export function CommentSection({
         authorEmail,
       });
 
-      // 添加到列表顶部
       setComments((prev) => [{ ...newComment, replies: [] }, ...prev]);
       setTotalCount((prev) => prev + 1);
     } catch (err) {
@@ -94,8 +123,11 @@ export function CommentSection({
     }
   };
 
-  // 处理回复
-  const handleReply = async (parentId: string, content: string, authorName: string) => {
+  const handleReply = async (
+    parentId: string,
+    content: string,
+    authorName: string,
+  ) => {
     setSubmitting(true);
     try {
       const newReply = await createComment({
@@ -106,7 +138,6 @@ export function CommentSection({
         authorName,
       });
 
-      // 更新父评论的 replies
       setComments((prev) => updateCommentReplies(prev, parentId, newReply));
     } catch (err) {
       console.error("Failed to create reply:", err);
@@ -116,7 +147,6 @@ export function CommentSection({
     }
   };
 
-  // 处理删除
   const handleDelete = async (commentId: string) => {
     await softDeleteComment(commentId);
     setComments((prev) => removeComment(prev, commentId));
@@ -125,20 +155,54 @@ export function CommentSection({
     }
   };
 
-  // 加载更多评论
-  const handleLoadMore = () => {
+  const handleLoadMore = async () => {
+    if (loading) return;
+    const nextPage = loadedPage + 1;
+    const requestKey = currentKey;
     setLoading(true);
     setError(null);
-    setPage((prev) => prev + 1);
+    try {
+      const result = await getComments(targetId, targetType, 10, nextPage);
+      if (activeTargetKeyRef.current !== requestKey) return;
+      if (nextPage === 1) {
+        seededFirstPageKey.current = requestKey;
+      }
+      setComments((previous) => {
+        if (nextPage === 1 && previous.length === 0) {
+          return result.docs;
+        }
+        const incomingIds = new Set(result.docs.map((item) => item.id));
+        const seenIds = new Set(previous.map((item) => item.id));
+        return nextPage === 1
+          ? [
+              ...result.docs,
+              ...previous.filter((item) => !incomingIds.has(item.id)),
+            ]
+          : [
+              ...previous,
+              ...result.docs.filter((item) => !seenIds.has(item.id)),
+            ];
+      });
+      setLoadedPage(nextPage);
+      setTotalCount(result.totalDocs);
+      setHasMore(result.totalPages > nextPage);
+    } catch (err) {
+      if (activeTargetKeyRef.current !== requestKey) return;
+      setError("加载评论失败，请稍后重试");
+      console.error("Failed to load comments:", err);
+    } finally {
+      if (activeTargetKeyRef.current === requestKey) {
+        setLoading(false);
+      }
+    }
   };
 
-  // 辅助函数：更新嵌套回复
   const updateCommentReplies = (
-    comments: Comment[],
+    items: Comment[],
     parentId: string,
-    newReply: Comment
-  ): Comment[] => {
-    return comments.map((comment) => {
+    newReply: Comment,
+  ): Comment[] =>
+    items.map((comment) => {
       if (comment.id === parentId) {
         return {
           ...comment,
@@ -153,7 +217,6 @@ export function CommentSection({
       }
       return comment;
     });
-  };
 
   const removeComment = (items: Comment[], commentId: string): Comment[] =>
     items
@@ -167,36 +230,59 @@ export function CommentSection({
 
   return (
     <div className={cn("space-y-6", className)}>
-      <h2 className="text-2xl font-semibold tracking-[-0.035em]">
-        讨论与交流
-        {totalCount > 0 && (
-          <span className="ml-2 font-mono text-sm text-muted-foreground">({totalCount})</span>
-        )}
-      </h2>
-
-      <div className="rounded-lg border border-border bg-card p-4 sm:p-6">
-        <CommentForm
-          onSubmit={handleSubmitComment}
-          isSubmitting={submitting}
-        />
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-2xl font-semibold tracking-[-0.035em]">
+          讨论与交流
+          {totalCount > 0 && (
+            <span className="ml-2 font-mono text-sm text-muted-foreground">
+              ({totalCount})
+            </span>
+          )}
+        </h2>
+        <span className="hidden font-mono text-[0.66rem] uppercase tracking-[0.14em] text-muted-foreground sm:inline">
+          NOTES &amp; ANNOTATIONS
+        </span>
       </div>
 
-      {/* 错误提示 */}
+      <div className="annotation-shell">
+        <CommentForm onSubmit={handleSubmitComment} isSubmitting={submitting} />
+      </div>
+
       {error && (
-        <div className="flex items-center gap-2 text-destructive bg-destructive/10 px-4 py-3 rounded-md">
-          <AlertCircle className="w-4 h-4" />
-          <span className="text-sm">{error}</span>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-destructive/10 px-4 py-3 text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span className="text-sm">{error}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleLoadMore()}
+            disabled={loading}
+            className="h-7 border-destructive/30 bg-background/80 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                重试中...
+              </>
+            ) : (
+              "重试"
+            )}
+          </Button>
         </div>
       )}
 
-      {/* 加载状态 */}
-      {loading && page === 1 && (
+      {loading && loadedPage === 0 && (
         <div className="flex items-center justify-center py-8">
-          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       )}
 
-      {/* 评论列表 */}
       {!loading && !error && comments.length === 0 ? (
         <p className="py-5 text-sm leading-7 text-muted-foreground">
           读完有任何不同看法、实践补充或疑问，欢迎留下你的笔记。
@@ -215,17 +301,16 @@ export function CommentSection({
         </div>
       )}
 
-      {/* 加载更多 */}
       {hasMore && (
         <div className="flex justify-center pt-4">
           <Button
             variant="outline"
-            onClick={handleLoadMore}
+            onClick={() => void handleLoadMore()}
             disabled={loading}
           >
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 加载中...
               </>
             ) : (

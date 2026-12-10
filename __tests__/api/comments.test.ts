@@ -246,6 +246,18 @@ describe("GET /api/comments", () => {
     expect(response.status).toBe(404);
   });
 
+  it("blocks anonymous reply reads when the parent article has been retracted or set to private", async () => {
+    vi.mocked(targetExists).mockResolvedValue(false);
+    const response = await GET(
+      new Request(
+        "http://localhost:3000/api/comments?targetId=post-1&targetType=blog&parentId=comment-1",
+      ) as never,
+    );
+    expect(response.status).toBe(404);
+    expect(parentMatchesTarget).not.toHaveBeenCalled();
+    expect(getReplies).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["0", 1],
     ["999999", 1000],

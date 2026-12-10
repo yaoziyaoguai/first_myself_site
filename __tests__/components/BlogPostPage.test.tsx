@@ -58,11 +58,13 @@ vi.mock("@/components/MarkdownArticle", () => ({
     <div data-testid="markdown-article">{markdown}</div>
   ),
 }));
-vi.mock("@/components/CommentSection", () => ({
-  CommentSection: () => <div data-testid="comments" />,
-}));
-vi.mock("@/components/LikeButton", () => ({
-  LikeButton: () => <div data-testid="likes" />,
+vi.mock("@/components/ArticleInteractions", () => ({
+  ArticleInteractions: ({ postId }: { postId: string }) => (
+    <div data-testid="article-interactions" data-post-id={postId}>
+      <div data-testid="likes" />
+      <div data-testid="comments" />
+    </div>
+  ),
 }));
 vi.mock("@/components/blog-agent/BlogAgent", () => ({
   BlogAgent: () => <div data-testid="blog-agent" />,
@@ -265,6 +267,7 @@ describe("blog article page delivery", () => {
       depth: 0,
     });
     expect(mocks.findPosts).toHaveBeenCalledTimes(1);
+    expect(mocks.findIndex).not.toHaveBeenCalled();
     expect(screen.queryByRole("heading", { name: "继续阅读" }))
       .not.toBeInTheDocument();
     for (const link of screen.getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/blog"))) {
@@ -286,5 +289,41 @@ describe("blog article page delivery", () => {
       .toHaveAttribute("href", "/blog/related-a");
     expect(screen.queryByRole("link", { name: /Agent 安全执行/ }))
       .not.toBeInTheDocument();
+  });
+
+  it("decodes percent-encoded Chinese article slugs and returns 404 for malformed percent-encoding", async () => {
+    const chinesePost = {
+      ...basePost,
+      slug: "深入理解-agent-运行时",
+      title: "深入理解 Agent 运行时",
+    };
+    mocks.findPost.mockImplementation(async (_viewer: unknown, queriedSlug: string) =>
+      queriedSlug === chinesePost.slug ? chinesePost : null,
+    );
+
+    const encodedProps = {
+      params: Promise.resolve({ slug: encodeURIComponent(chinesePost.slug) }),
+    };
+    const metadata = await generateMetadata(encodedProps);
+    expect(metadata.title).toBe(chinesePost.title);
+    expect(metadata.alternates?.canonical).toBe(
+      `/blog/${encodeURIComponent(chinesePost.slug)}`,
+    );
+
+    const page = await BlogPostPage(encodedProps);
+    render(<><header className="site-nav" />{page}</>);
+    expect(mocks.findPost).toHaveBeenCalledTimes(1);
+    expect(mocks.findPost).toHaveBeenCalledWith(null, chinesePost.slug);
+    expect(
+      screen.getByRole("heading", { level: 1, name: chinesePost.title }),
+    ).toBeInTheDocument();
+
+    const malformedProps = {
+      params: Promise.resolve({ slug: "%E0%A4%A" }),
+    };
+    await expect(generateMetadata(malformedProps)).resolves.toMatchObject({
+      title: "文章未找到",
+    });
+    await expect(BlogPostPage(malformedProps)).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });

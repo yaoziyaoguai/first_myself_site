@@ -64,8 +64,12 @@ function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-function articlePath(slug: string): string {
+export function articlePath(slug: string): string {
   return `/blog/${encodeURIComponent(slug)}`;
+}
+
+export function seriesPath(slug: string): string {
+  return `/blog/series/${encodeURIComponent(slug)}`;
 }
 
 function coverImageUrl(value?: string | null): string | undefined {
@@ -204,7 +208,7 @@ export function buildSitemapEntries(
   const postEntries: MetadataRoute.Sitemap = posts
     .filter(isPublicPost)
     .map((post) => ({
-      url: `${SITE_URL}/blog/${encodeURIComponent(String(post.slug))}`,
+      url: `${SITE_URL}${articlePath(String(post.slug))}`,
       lastModified:
         typeof post.updatedAt === "string"
           ? new Date(post.updatedAt)
@@ -218,7 +222,7 @@ export function buildSitemapEntries(
   const seriesEntries: MetadataRoute.Sitemap = series
     .filter(isPublicSeries)
     .map((item) => ({
-      url: `${SITE_URL}/blog/series/${encodeURIComponent(String(item.slug))}`,
+      url: `${SITE_URL}${seriesPath(String(item.slug))}`,
       lastModified:
         typeof item.updatedAt === "string" ? new Date(item.updatedAt) : undefined,
       changeFrequency: "monthly",
@@ -228,6 +232,49 @@ export function buildSitemapEntries(
   return [...staticEntries, ...seriesEntries, ...postEntries];
 }
 
+function extractTopH2Headings(markdown: string, maxHeadings = 6): string[] {
+  const headings: string[] = [];
+  const lines = markdown.split(/\r?\n/);
+  let fenceChar = "";
+  let fenceLen = 0;
+
+  for (let i = 0; i < lines.length && headings.length < maxHeadings; i++) {
+    const line = lines[i]!;
+    const fenceMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1]!;
+      const ch = marker[0]!;
+      if (!fenceChar) {
+        fenceChar = ch;
+        fenceLen = marker.length;
+        continue;
+      }
+      if (
+        ch === fenceChar &&
+        marker.length >= fenceLen &&
+        /^[ \t]*$/.test(line.slice(fenceMatch[0].length))
+      ) {
+        fenceChar = "";
+        fenceLen = 0;
+        continue;
+      }
+    }
+    if (fenceChar) continue;
+
+    const atxMatch = line.match(/^[ \t]{0,3}##[ \t]+(.+?)[ \t]*#*[ \t]*$/);
+    if (atxMatch) {
+      const rawHeading = atxMatch[1]!.trim();
+      if (!rawHeading) continue;
+      // 仅在标题含行内 Markdown 标记时对单行调用 fromMarkdown，跳过全文代码块与大表 AST 解析
+      const plain = /[`*_[\\<&]/.test(rawHeading)
+        ? toString(fromMarkdown(`## ${rawHeading}`), { includeHtml: false }).trim()
+        : rawHeading;
+      if (plain) headings.push(plain);
+    }
+  }
+  return headings;
+}
+
 export function renderRssFeed(posts: DiscoveryPost[]): string {
   const items = posts
     .filter(isPublicPost)
@@ -235,15 +282,12 @@ export function renderRssFeed(posts: DiscoveryPost[]): string {
       const title = typeof post.title === "string" ? post.title : "未命名文章";
       const excerpt = typeof post.excerpt === "string" ? post.excerpt.trim() : "";
       const headings = post.contentMarkdown
-        ? fromMarkdown(post.contentMarkdown).children
-          .filter((node) => node.type === "heading" && node.depth === 2)
-          .slice(0, 6)
-          .map((heading) => toString(heading, { includeHtml: false }))
+        ? extractTopH2Headings(post.contentMarkdown, 6)
         : [];
       const categories = articleTags(post.tags).map((tag) => `      <category>${escapeXml(tag)}</category>`);
       const description = `<p>${escapeXml(excerpt)}</p>` +
         (headings.length ? `<ul>${headings.map((heading) => `<li>${escapeXml(heading)}</li>`).join("")}</ul>` : "");
-      const link = `${SITE_URL}/blog/${encodeURIComponent(String(post.slug))}`;
+      const link = `${SITE_URL}${articlePath(String(post.slug))}`;
       const date =
         typeof post.publishedDate === "string"
           ? new Date(post.publishedDate).toUTCString()

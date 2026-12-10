@@ -3,6 +3,7 @@ import {
   type MigrateUpArgs,
   sql,
 } from "@payloadcms/db-postgres";
+import { ARTICLE_CHUNKS_SOURCE_LINES_CHECK_SQL } from "../migrationContracts";
 
 export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
@@ -12,17 +13,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
       ADD COLUMN IF NOT EXISTS "source_line_start" integer,
       ADD COLUMN IF NOT EXISTS "source_line_end" integer;
 
-    ALTER TABLE "blog_agent"."article_chunks"
-      ADD CONSTRAINT "article_chunks_source_lines_check"
-      CHECK (
-        ("source_line_start" IS NULL AND "source_line_end" IS NULL) OR
-        (
-          "source_line_start" IS NOT NULL AND
-          "source_line_end" IS NOT NULL AND
-          "source_line_start" >= 1 AND
-          "source_line_end" >= "source_line_start"
-        )
-      );
+    ${sql.raw(ARTICLE_CHUNKS_SOURCE_LINES_CHECK_SQL)}
   `);
 }
 

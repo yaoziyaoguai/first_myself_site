@@ -207,5 +207,24 @@ describe("CommentForm", () => {
       // 由于 state 未更新，textarea 仍显示旧值
       expect(textarea).toHaveValue(longText);
     });
+
+    it("does not swallow Chinese IME composition near the 1000-character limit ([P2-3])", () => {
+      render(<CommentForm onSubmit={vi.fn()} />);
+
+      const textarea = screen.getByPlaceholderText("写下你的评论...");
+      expect(textarea).not.toHaveAttribute("maxLength");
+      const prefix = "测".repeat(998);
+      fireEvent.change(textarea, { target: { value: prefix } });
+      expect(textarea).toHaveValue(prefix);
+
+      fireEvent.compositionStart(textarea);
+      fireEvent.change(textarea, { target: { value: `${prefix}zhongwen` } });
+      fireEvent.compositionEnd(textarea, {
+        target: { value: `${prefix}中文` },
+      });
+
+      expect(textarea).toHaveValue(`${prefix}中文`);
+      expect(screen.getByText("1000 / 1000")).toBeInTheDocument();
+    });
   });
 });

@@ -44,3 +44,25 @@ it("uses progressive reduced-motion rules and ships all dual-theme optical plate
     }
   }
 });
+
+it("keeps reader-only typography out of globals.css and binds WCAG AA ink tokens on monograph callouts", () => {
+  const globalsCss = readFileSync("app/globals.css", "utf8");
+  const articleCss = readFileSync("app/(main)/blog/[slug]/article.css", "utf8");
+  const listingCss = readFileSync("app/(main)/listing.css", "utf8");
+
+  expect(globalsCss).not.toContain("@tailwindcss/typography");
+  expect(globalsCss).not.toContain("tw-animate-css");
+  expect(globalsCss).not.toContain("shadcn/tailwind.css");
+  expect(globalsCss).toContain('source("../app/(main)")');
+
+  expect(articleCss).toContain('@plugin "@tailwindcss/typography"');
+  expect(articleCss).toContain("--callout-ink: var(--success)");
+  expect(articleCss).toContain("--callout-ink: var(--warning)");
+  expect(articleCss).toContain("--callout-ink: var(--brand-ink)");
+  expect(articleCss).toContain("color: var(--callout-ink)");
+
+  // listing.css 不再重复引入 tailwindcss/theme.css，避免重复编译主题层；光学台三通道不受卡片悬停放大覆盖
+  expect(listingCss).toContain('@reference "tailwindcss/theme.css"');
+  expect(listingCss).not.toContain('@import "tailwindcss/theme.css"');
+  expect(listingCss).toContain(".domain-visual-frame .domain-visual-plate");
+});

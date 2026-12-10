@@ -1,6 +1,7 @@
 import "./listing.css";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
+import { HeroOpticalStage } from "@/components/HeroOpticalStage";
 import { ProjectStatus } from "@/components/ProjectStatus";
 import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
@@ -11,7 +12,7 @@ import {
 } from "@/content/siteDefaults";
 import { getCurrentUser } from "@/lib/auth";
 import { resolveArray, resolveText } from "@/lib/contentFallback";
-import { summarizeExcerpt } from "@/lib/discovery";
+import { articlePath, seriesPath, summarizeExcerpt } from "@/lib/discovery";
 import { articleTags } from "@/lib/articleDiscovery";
 import { buildSeriesCollections, type SeriesArticle } from "@/lib/blogSeries";
 import {
@@ -20,19 +21,9 @@ import {
   findProjectsForViewer,
 } from "@/lib/visitorContentCache";
 import { formatSiteDate } from "@/lib/siteDate";
-import {
-  articleTitleTransitionName,
-  resolveDomainVisual,
-  seriesTitleTransitionName,
-} from "@/lib/viewTransitions";
+import { resolveDomainVisual } from "@/lib/viewTransitions";
 
 export const dynamic = "force-dynamic";
-
-const researchLabels: Partial<Record<string, string>> = {
-  数据工程: "Data Reliability",
-  "AI 评测": "AI Evaluation",
-  "Agent 系统": "Agent Harness",
-};
 
 const domainTagLabels = {
   lineage: "OPTICS // DATA LINEAGE",
@@ -123,27 +114,7 @@ export default async function Home() {
           </dl>
         </div>
 
-        <div className="hero-optical-stage spotlight-card">
-          <div className="hero-optical-hud" aria-hidden="true">
-            <span className="hero-optical-hud-dot">OPTICAL BENCH · 264° OKLCH</span>
-            <span>VERNIER 0.01MM</span>
-          </div>
-          <div className="hero-optical-viewport" aria-hidden="true">
-            <div className="hero-optical-plate" />
-            <div className="hero-optical-reticle" />
-          </div>
-          <ol className="home-directions" aria-label="当前研究方向">
-            {directions.map(({ label }, index) => (
-              <li key={label}>
-                <span aria-hidden="true">
-                  {String(index + 1).padStart(2, "0")} /
-                </span>
-                <span>{researchLabels[label] ?? label}</span>
-                <i aria-hidden="true" />
-              </li>
-            ))}
-          </ol>
-        </div>
+        <HeroOpticalStage directions={directions} />
       </header>
 
       <section className="home-lead grid-crosshair" aria-label="最新文章与专题">
@@ -151,7 +122,7 @@ export default async function Home() {
           <Link
             prefetch={false}
             className="group home-feature spotlight-card animate-tech-in"
-            href={`/blog/${featuredPost.slug}`}
+            href={articlePath(String(featuredPost.slug))}
           >
             <span className="home-feature-meta">
               <span>Latest Dispatch</span>
@@ -162,15 +133,7 @@ export default async function Home() {
                 <span>{featuredPost.readingTime}</span>
               )}
             </span>
-            <h2
-              style={{
-                viewTransitionName: articleTitleTransitionName(
-                  String(featuredPost.slug),
-                ),
-              }}
-            >
-              {featuredPost.title}
-            </h2>
+            <h2>{featuredPost.title}</h2>
             <span className="home-feature-excerpt">
               {summarizeExcerpt(featuredPost.excerpt, 150)}
             </span>
@@ -222,12 +185,7 @@ export default async function Home() {
               <h2>
                 <Link
                   prefetch={false}
-                  href={`/blog/series/${featuredCollection.series.slug}`}
-                  style={{
-                    viewTransitionName: seriesTitleTransitionName(
-                      String(featuredCollection.series.slug),
-                    ),
-                  }}
+                  href={seriesPath(String(featuredCollection.series.slug))}
                 >
                   {featuredCollection.series.title}
                 </Link>
@@ -244,7 +202,7 @@ export default async function Home() {
               <ol className="series-preview mt-3">
                 {featuredCollection.articles.slice(0, 3).map((article, index) => (
                   <li key={article.id}>
-                    <Link prefetch={false} href={`/blog/${article.slug}`}>
+                    <Link prefetch={false} href={articlePath(String(article.slug))}>
                       <span aria-hidden="true">
                         {String(index + 1).padStart(2, "0")}
                       </span>
@@ -259,7 +217,7 @@ export default async function Home() {
               <Link
                 prefetch={false}
                 className="text-link"
-                href={`/blog/series/${featuredCollection.series.slug}`}
+                href={seriesPath(String(featuredCollection.series.slug))}
               >
                 打开合集目录{" "}
                 <ArrowUpRight className="ml-2" size={17} aria-hidden="true" />
@@ -296,23 +254,14 @@ export default async function Home() {
               <Link
                 prefetch={false}
                 className="group home-log"
-                href={`/blog/${post.slug}`}
+                href={articlePath(String(post.slug))}
                 key={post.id}
               >
                 <time dateTime={post.publishedDate}>
                   {formatSiteDate(post.publishedDate).replaceAll("-", ".")}
                 </time>
                 <span className="home-log-heading">
-                  <span
-                    className="home-log-title"
-                    style={{
-                      viewTransitionName: articleTitleTransitionName(
-                        String(post.slug),
-                      ),
-                    }}
-                  >
-                    {post.title}
-                  </span>
+                  <span className="home-log-title">{post.title}</span>
                   <span className="home-log-tags">
                     {articleTags(post.tags)
                       .slice(0, 2)

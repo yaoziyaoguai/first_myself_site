@@ -53,7 +53,7 @@ export function ArticleArchive({
         else url.searchParams.delete("view");
         url.hash = "";
         if (url.href !== window.location.href) {
-          window.history.pushState(null, "", url);
+          window.history.pushState(window.history.state, "", url);
         }
       }}
     >

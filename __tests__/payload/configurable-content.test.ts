@@ -29,6 +29,9 @@ import {
 } from "@/payload/backfillConfigurableContent";
 
 import * as readerFieldsMigration from "@/payload/migrations/20261122_000000_add_reader_fields_and_auth_timestamp";
+import * as commentsIndexesMigration from "@/payload/migrations/20261210_000000_add_comments_query_indexes";
+import * as hardenLegacyContractsMigration from "@/payload/migrations/20261211_000000_harden_legacy_schema_contracts";
+import * as verifyLegacySchemaContracts from "@/payload/migrations/20261211_010000_verify_legacy_schema_contracts";
 
 const castPayload = (mock: Record<string, unknown>): BasePayload =>
   mock as unknown as BasePayload;
@@ -101,6 +104,21 @@ describe("configurable portfolio content", () => {
         name: "20261122_000000_add_reader_fields_and_auth_timestamp",
         up: readerFieldsMigration.up,
         down: readerFieldsMigration.down,
+      },
+      {
+        name: "20261210_000000_add_comments_query_indexes",
+        up: commentsIndexesMigration.up,
+        down: commentsIndexesMigration.down,
+      },
+      {
+        name: "20261211_000000_harden_legacy_schema_contracts",
+        up: hardenLegacyContractsMigration.up,
+        down: hardenLegacyContractsMigration.down,
+      },
+      {
+        name: "20261211_010000_verify_legacy_schema_contracts",
+        up: verifyLegacySchemaContracts.up,
+        down: verifyLegacySchemaContracts.down,
       },
     ]);
   });

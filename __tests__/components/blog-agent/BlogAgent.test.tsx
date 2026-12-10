@@ -53,6 +53,7 @@ function renderAgent(
 
 async function openAgent(user = userEvent.setup()) {
   await user.click(screen.getByRole("button", { name: "问问这篇文章，打开文章 Agent" }));
+  await screen.findByRole("dialog", { name: "文章问答" }, { timeout: 5_000 });
   return user;
 }
 

@@ -74,6 +74,7 @@ FROM node:22.23.5-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3001
 ENV HOSTNAME=0.0.0.0
 
@@ -84,23 +85,25 @@ LABEL org.opencontainers.image.revision=$APP_REVISION
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
 
-# 仅复制生产依赖；migration 与 Agent canary 所需工具均属于 dependencies。
+# 仅复制生产依赖；保持 root:root 只读属主，防止运行时篡改依赖代码。
 COPY --from=production-deps /app/node_modules ./node_modules
 
-# 复制构建输出
-COPY --from=builder /app/.next ./.next
+# 复制构建输出：通过 --chown 直接将 /app/.next 授权给 nextjs:nodejs（单层零膨胀），
+# 确保运行时 ISR / Prerender 路由缓存、unstable_cache 数据缓存与图片优化缓存可正常落盘。
+COPY --chown=nextjs:nodejs --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/package.json ./package.json
 
 # 只读 canary 与切换前的 Payload migration 都从 candidate runtime image 执行。
-# 源码只存在于服务端文件系统，不复制到 public 或客户端静态资源。
+# 源码保持 root:root 只读且仅存在于服务端文件系统，不复制到 public 或客户端静态资源。
 COPY --from=builder /app/scripts/blog-agent-canary.ts ./scripts/blog-agent-canary.ts
 COPY --from=builder /app/src ./src
 COPY --from=builder /app/payload.config.ts ./payload.config.ts
 COPY --from=builder /app/tsconfig.json ./tsconfig.json
 
-# 创建上传目录
-RUN mkdir -p /app/media && chown -R nextjs:nodejs /app/media
+# 创建上传目录与构建期清理掉的 .next/cache 运行时缓存目录并授权给 nextjs:nodejs
+RUN mkdir -p /app/media /app/.next/cache && \
+    chown -R nextjs:nodejs /app/media /app/.next/cache
 
 USER nextjs
 

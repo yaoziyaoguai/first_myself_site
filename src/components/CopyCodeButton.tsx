@@ -12,12 +12,21 @@ export function CopyCodeButton() {
   }, [feedback]);
 
   async function copy(event: MouseEvent<HTMLButtonElement>) {
+    if (!navigator.clipboard?.writeText) {
+      setFeedback("failed");
+      return;
+    }
     const code = event.currentTarget.closest(".article-code")!.querySelector("pre code")!;
     const text = code.textContent!;
     try {
       await navigator.clipboard.writeText(text);
     } catch (error) {
-      if (!(error instanceof DOMException) || error.name !== "NotAllowedError") throw error;
+      if (
+        !(error instanceof DOMException) ||
+        (error.name !== "NotAllowedError" && error.name !== "SecurityError")
+      ) {
+        throw error;
+      }
       setFeedback("failed");
       return;
     }

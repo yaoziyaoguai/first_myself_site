@@ -1,4 +1,4 @@
-@import "tailwindcss/theme.css" layer(theme);
+@reference "tailwindcss/theme.css";
 @reference "../theme.css";
 
 @layer components {
@@ -73,10 +73,26 @@
   .article-index-status { @apply mb-4 mt-5 text-xs leading-6 text-muted-foreground; }
 }
 
-.archive-search { display: flex; align-items: center; gap: 0.65rem; min-width: min(18rem, 100%); padding-inline: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--muted-foreground); transition: border-color 180ms ease, box-shadow 180ms ease; }
+.archive-search { display: flex; align-items: center; gap: 0.55rem; min-width: min(19rem, 100%); padding-inline: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--muted-foreground); transition: border-color 180ms ease, box-shadow 180ms ease; }
 .archive-search input { min-width: 0; width: 100%; min-height: 44px; color: var(--foreground); font-size: 0.875rem; }
+.archive-search input::-webkit-search-cancel-button { display: none; }
+.archive-search-clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-inline: -0.45rem -0.25rem;
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.archive-search-clear:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
 .archive-tools { margin-bottom: 1.1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; justify-content: space-between; }
-.archive-search kbd { color: var(--muted-foreground); font: 0.8rem var(--font-code-mono); }
+.archive-search kbd { flex: none; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-subtle); padding: 0.1rem 0.35rem; color: var(--muted-foreground); font: 0.68rem var(--font-code-mono); }
 .archive-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent); }
 .archive-search input:focus-visible { outline: none; }
 .archive-tab-indicator {
@@ -270,6 +286,11 @@
   box-shadow: 0 0 8px var(--brand-ink);
 }
 
+.hero-optical-hud [data-vernier-readout] {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
 .hero-optical-viewport {
   position: relative;
   overflow: hidden;
@@ -277,27 +298,45 @@
   background: var(--background);
 }
 
-.hero-optical-plate {
+.hero-optical-plate,
+.hero-optical-channel-plate {
   position: absolute;
   inset: -3.5%;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms var(--ease-out-quint);
+}
+
+.hero-optical-plate {
   background-image: image-set(
     url("/visuals/hero-titanium.avif") type("image/avif"),
     url("/visuals/hero-titanium.webp") type("image/webp")
   );
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: cover;
+}
+
+.hero-optical-plate:not([data-active]),
+.hero-optical-plate[data-active="true"],
+.hero-optical-channel-plate[data-active="true"] {
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hero-optical-plate {
+  .hero-optical-plate,
+  .hero-optical-channel-plate {
     transform: translate3d(
       calc(var(--stage-px, 0) * -7px),
       calc(var(--stage-py, 0) * -5px),
       0
     );
-    transition: transform 260ms var(--ease-out-quint);
-    will-change: transform;
+    transition:
+      opacity 320ms var(--ease-out-quint),
+      transform 260ms var(--ease-out-quint);
+  }
+  .hero-optical-stage:hover :is(.hero-optical-plate[data-active="true"], .hero-optical-channel-plate[data-active="true"]) {
+    will-change: transform, opacity;
   }
 }
 
@@ -349,26 +388,53 @@
 .home-directions {
   border-top: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface-subtle) 72%, transparent);
-  padding-inline: 0.95rem;
+  padding-inline: 0.55rem;
 }
 .home-directions li {
+  border-bottom: 1px solid var(--border);
+}
+.home-directions li:last-child { border-bottom: 0; }
+.home-direction-btn {
   display: grid;
   grid-template-columns: 2.6rem 1fr auto;
   align-items: center;
   gap: 0.65rem;
-  min-height: 2.25rem;
-  padding: 0.45rem 0;
-  border-bottom: 1px solid var(--border);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.5rem;
+  border-inline-start: 2px solid transparent;
   color: var(--foreground-body);
   font: 0.73rem var(--font-code-mono);
+  text-align: start;
   text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    color 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
 }
-.home-directions li:last-child { border-bottom: 0; }
-.home-directions li > span:first-child { color: var(--brand-ink); font-weight: 600; }
-.home-directions li > i {
+.home-direction-btn > span:first-child { color: var(--brand-ink); font-weight: 600; }
+.home-direction-btn > i {
   width: 1.35rem;
   height: 1px;
   background: var(--border-strong);
+  transition: width 220ms var(--ease-out-quint), background-color 180ms ease, box-shadow 180ms ease;
+}
+.home-direction-btn[data-active="true"] {
+  border-inline-start-color: var(--primary);
+  background: color-mix(in srgb, var(--brand-tint) 65%, transparent);
+  color: var(--foreground);
+}
+.home-direction-btn[data-active="true"] > i {
+  width: 1.95rem;
+  background: var(--brand-ink);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--brand-ink) 55%, transparent);
+}
+.home-direction-btn[data-pinned="true"] > i {
+  height: 2px;
+  background: var(--signal-emerald);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--signal-emerald) 60%, transparent);
 }
 
 /* ── 三大工程领域双主题装置图谱板（Domain Optical Plates） ──────────── */
@@ -430,7 +496,8 @@
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :is(.spotlight-card, .home-learning-card):hover .domain-visual-plate {
+  /* 仅限定在领域图谱框内触发微放大，避免高优先级覆盖首页光学台三通道底板的鼠标视差 transform */
+  :is(.spotlight-card, .home-learning-card):hover .domain-visual-frame .domain-visual-plate {
     transform: scale(1.035);
   }
 }
@@ -495,11 +562,13 @@
 @keyframes scroll-dossier-reveal {
   from {
     opacity: 0.72;
-    transform: translate3d(0, 12px, 0) scale(0.994);
+    translate: 0 12px;
+    scale: 0.994;
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    translate: 0 0;
+    scale: 1;
   }
 }
 
@@ -507,6 +576,7 @@
   .animate-tech-in { animation: tech-in 320ms var(--ease-out-expo) backwards; }
   .home-series.animate-tech-in { animation-delay: 55ms; }
 
+  /* 使用独立 translate/scale 属性，避免动画 fill-mode 覆盖 a.spotlight-card:hover 的 transform 抬升 */
   @supports (animation-timeline: view()) {
     .home-project,
     .home-learning-card,
@@ -514,7 +584,7 @@
     .series-feature {
       animation: scroll-dossier-reveal linear both;
       animation-timeline: view();
-      animation-range: entry 0% entry 60%;
+      animation-range: entry 0% entry 35%;
     }
   }
 }
@@ -554,14 +624,14 @@
   min-height: 4rem;
   border-inline-start: 2px solid transparent;
   padding: 0.75rem 0.7rem;
-  transition: background-color 180ms ease, border-color 180ms ease, padding-inline-start 200ms var(--ease-out-quint);
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 .home-log:hover { border-inline-start-color: var(--primary); background: var(--card); }
+.home-log-heading { grid-row: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.85rem; min-width: 0; transition: transform 200ms var(--ease-out-quint); }
 @media (prefers-reduced-motion: no-preference) {
-  .home-log:hover { padding-inline-start: 0.95rem; }
+  .home-log:hover .home-log-heading { transform: translateX(0.25rem); }
 }
 .home-log > time, .home-log-time, .home-log-tags { color: var(--muted-foreground); font: 0.71rem var(--font-code-mono); }
-.home-log-heading { grid-row: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.85rem; min-width: 0; }
 .home-log-title { font-size: 0.95rem; font-weight: 560; overflow-wrap: anywhere; transition: color 150ms ease; }
 .home-log:hover .home-log-title { color: var(--brand-ink); }
 .home-log-tags { display: inline-flex; flex-wrap: wrap; gap: 0.4rem 0.7rem; }
@@ -609,6 +679,7 @@
   .spotlight-card::before,
   .spotlight-card::after,
   .hero-optical-plate,
+  .hero-optical-channel-plate,
   .domain-visual-plate {
     transition-property: opacity, border-color, background-color;
     transition-duration: 140ms;

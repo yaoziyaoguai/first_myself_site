@@ -1,33 +1,50 @@
 "use client";
 
+import { useDeferredValue, useMemo } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
 import { rememberArchiveLocation } from "@/lib/archiveNavigation";
-import { matchesArticle, searchTerms } from "@/lib/articleDiscovery";
+import {
+  matchesNormalizedHaystack,
+  normalizeSearchHaystack,
+  searchTerms,
+} from "@/lib/articleDiscovery";
 import type { BlogSeriesCollection } from "@/lib/blogSeries";
-import { seriesTitleTransitionName } from "@/lib/viewTransitions";
+import { articlePath, seriesPath } from "@/lib/discovery";
 
 export function SeriesArchiveResults({
   collections,
 }: {
   collections: BlogSeriesCollection[];
 }) {
-  const terms = searchTerms(useSearchParams().get("q") ?? "");
-  const matching = collections.filter(({ series, articles }) =>
-    matchesArticle(
-      {
-        title: series.title,
-        excerpt: [
-          series.description,
-          ...articles.map((article) => article.title),
-        ].join(" "),
-        tags: [],
-      },
-      terms,
-    ),
+  const rawQuery = useSearchParams().get("q") ?? "";
+  const deferredQuery = useDeferredValue(rawQuery);
+
+  // 与 ArticleIndex 对齐：预计算归一化检索串并走 deferredQuery，避免在隐藏 Tab 内每次按键同步重扫
+  const indexedCollections = useMemo(
+    () =>
+      collections.map((collection) => ({
+        collection,
+        haystack: normalizeSearchHaystack(
+          [
+            collection.series.title,
+            collection.series.description,
+            ...collection.articles.map((article) => article.title),
+          ].join(" "),
+        ),
+      })),
+    [collections],
   );
+
+  const matching = useMemo(() => {
+    const terms = searchTerms(deferredQuery);
+    if (terms.length === 0) return collections;
+    return indexedCollections
+      .filter(({ haystack }) => matchesNormalizedHaystack(haystack, terms))
+      .map(({ collection }) => collection);
+  }, [collections, deferredQuery, indexedCollections]);
 
   if (matching.length === 0) {
     return (
@@ -47,6 +64,7 @@ export function SeriesFeature({
   collection: BlogSeriesCollection;
 }) {
   const { series, articles } = collection;
+  const seriesHref = seriesPath(String(series.slug));
   return (
     <article className="group series-feature spotlight-card">
       <div className="min-w-0">
@@ -57,13 +75,8 @@ export function SeriesFeature({
         <h3>
           <Link
             prefetch={false}
-            href={`/blog/series/${series.slug}`}
-            onNavigate={() =>
-              rememberArchiveLocation(`/blog/series/${series.slug}`)
-            }
-            style={{
-              viewTransitionName: seriesTitleTransitionName(series.slug),
-            }}
+            href={seriesHref}
+            onNavigate={() => rememberArchiveLocation(seriesHref)}
           >
             {series.title}
             <ArrowUpRight
@@ -76,25 +89,26 @@ export function SeriesFeature({
         <p className="series-description">{series.description}</p>
       </div>
       <ol className="series-preview">
-        {articles.slice(0, 3).map((article, index) => (
-          <li key={article.id}>
-            <Link
-              prefetch={false}
-              href={`/blog/${article.slug}`}
-              onNavigate={() =>
-                rememberArchiveLocation(`/blog/${article.slug}`)
-              }
-            >
-              <span aria-hidden="true">
-                {String(index + 1).padStart(2, "0")}
-              </span>
-              <span className="series-preview-title">
-                {String(article.title)}
-              </span>
-              <ArticleLinkFeedback compact iconSize={14} />
-            </Link>
-          </li>
-        ))}
+        {articles.slice(0, 3).map((article, index) => {
+          const postHref = articlePath(String(article.slug));
+          return (
+            <li key={article.id}>
+              <Link
+                prefetch={false}
+                href={postHref}
+                onNavigate={() => rememberArchiveLocation(postHref)}
+              >
+                <span aria-hidden="true">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <span className="series-preview-title">
+                  {String(article.title)}
+                </span>
+                <ArticleLinkFeedback compact iconSize={14} />
+              </Link>
+            </li>
+          );
+        })}
       </ol>
     </article>
   );

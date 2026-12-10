@@ -98,7 +98,8 @@ export function AnalyticsTracker() {
       document.visibilityState === "visible" && document.hasFocus()
         ? Date.now()
         : null;
-    let maxScrollDepth = readScrollDepth();
+    // 水合期不立即读取 scrollHeight，避免触发整页强制同步布局（heartbeat 发送前由 flushScrollDepth 惰性采样）
+    let maxScrollDepth = 0;
     let heartbeatTimeout: number | null = null;
     let scrollFrame = 0;
     let stopped = false;

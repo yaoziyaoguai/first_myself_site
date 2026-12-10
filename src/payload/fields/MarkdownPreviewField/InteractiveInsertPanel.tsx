@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { canonicalFence } from "@/lib/interactive-html/marker";
 import type { ProfileIssue } from "@/lib/interactive-html/profileCore";
 import {
@@ -9,6 +9,7 @@ import {
   updateMarkerMetadataInMarkdown,
   uploadAndInsert,
   type ClientPreflightResult,
+  type ReplaceFieldConflict,
 } from "./interactive";
 
 /**
@@ -17,11 +18,15 @@ import {
  * - 实时解析正文中的全部 `interactive-html` Marker；当文中全部 Marker 被删除时，
  *   通过派生 `effectiveMode` 自动回退到 `insert` 模式，绝不出现替换模式死锁。
  * - 选择或拖拽 `.html` 文件时使用单调递增 `preflightSeqRef` 消除异步预检竞态。
+ * - 「更新已有块」模式下记录目标块的基线 `caption` / `summary`，仅覆写面板内实际改动的字段，
+ *   同字段并发冲突时保留作者当前 Markdown 内容并明确提示。
  */
 
 export type InteractiveInsertPanelProps = {
   blogId?: string | number | null;
   currentMarkdown: string;
+  /** 可选：直接读取受控编辑器 DOM 的实时最新正文，用于异步上传返回时的无损合并。 */
+  getCurrentMarkdown?: () => string;
   disabled?: boolean;
   /** 在提交时读取光标位置（渲染期不读取 ref）。 */
   getCursorOffset?: () => number | undefined;
@@ -34,9 +39,16 @@ function formatKilobytes(bytes: number): string {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KiB`;
 }
 
+function formatConflictLabels(conflicts: readonly ReplaceFieldConflict[]): string {
+  return conflicts
+    .map((field) => (field === "caption" ? "标题（caption）" : "说明（summary）"))
+    .join("与");
+}
+
 export function InteractiveInsertPanel({
   blogId,
   currentMarkdown,
+  getCurrentMarkdown,
   disabled,
   getCursorOffset,
   onFocusRange,
@@ -57,13 +69,23 @@ export function InteractiveInsertPanel({
   const [busy, setBusy] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [message, setMessage] = useState<{
-    kind: "ok" | "error";
+    kind: "ok" | "warn" | "error";
     text: string;
     issues?: ProfileIssue[];
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const preflightSeqRef = useRef(0);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestMarkdownRef = useRef(currentMarkdown);
+  const replaceBaselineRef = useRef<{
+    id: string;
+    caption: string;
+    summary: string;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    latestMarkdownRef.current = currentMarkdown;
+  }, [currentMarkdown]);
 
   useEffect(() => {
     return () => {
@@ -97,6 +119,7 @@ export function InteractiveInsertPanel({
   }, []);
 
   const resetAll = useCallback(() => {
+    replaceBaselineRef.current = null;
     setMode("insert");
     setCustomId("");
     setCaption("");
@@ -123,19 +146,30 @@ export function InteractiveInsertPanel({
 
   const switchToReplace = useCallback(
     (targetId: string) => {
-      const found = inspection.markers.find(
-        ({ marker }) => marker.id === targetId,
-      );
+      const liveSource = getCurrentMarkdown
+        ? getCurrentMarkdown()
+        : latestMarkdownRef.current;
+      const liveMarkers = inspectInteractiveMarkdown(liveSource).markers;
+      const found =
+        liveMarkers.find(({ marker }) => marker.id === targetId) ??
+        inspection.markers.find(({ marker }) => marker.id === targetId);
       setMode("replace");
       setSelectedExistingId(targetId);
       if (found) {
-        setCaption(found.marker.caption);
-        setSummary(found.marker.summary ?? "");
+        const nextCaption = found.marker.caption;
+        const nextSummary = found.marker.summary ?? "";
+        replaceBaselineRef.current = {
+          id: found.marker.id,
+          caption: nextCaption,
+          summary: nextSummary,
+        };
+        setCaption(nextCaption);
+        setSummary(nextSummary);
       }
       setMessage(null);
       setOpen(true);
     },
-    [inspection.markers],
+    [getCurrentMarkdown, inspection.markers],
   );
 
   const submitMetadataOnly = useCallback(() => {
@@ -144,21 +178,52 @@ export function InteractiveInsertPanel({
       setMessage({ kind: "error", text: "当前正文没有可更新的互动块。" });
       return;
     }
+    const liveSource = getCurrentMarkdown
+      ? getCurrentMarkdown()
+      : latestMarkdownRef.current;
+    const baseline =
+      replaceBaselineRef.current?.id === target.marker.id
+        ? {
+            caption: replaceBaselineRef.current.caption,
+            summary: replaceBaselineRef.current.summary,
+          }
+        : undefined;
     const updated = updateMarkerMetadataInMarkdown(
-      currentMarkdown,
+      liveSource,
       target.marker.id,
-      { caption, summary },
+      { caption, summary, baseline },
     );
     if (!updated.ok) {
       setMessage({ kind: "error", text: updated.message });
       return;
     }
+    replaceBaselineRef.current = {
+      id: target.marker.id,
+      caption: updated.resolvedCaption,
+      summary: updated.resolvedSummary,
+    };
+    setCaption(updated.resolvedCaption);
+    setSummary(updated.resolvedSummary);
+    if (updated.conflicts.length > 0) {
+      const conflictFields = formatConflictLabels(updated.conflicts);
+      setMessage({
+        kind: "warn",
+        text: `检测到 ${conflictFields} 同时在面板与正文中被修改为不同内容，已保留当前正文中的 ${conflictFields}，避免覆盖手写修改。`,
+      });
+    } else {
+      setMessage({
+        kind: "ok",
+        text: `已更新互动块 "${target.marker.id}" 的标题与说明，保存文章后生效。`,
+      });
+    }
     onInserted(updated.markdown, { cursorAfter: updated.cursorAfter });
-    setMessage({
-      kind: "ok",
-      text: `已更新互动块 "${target.marker.id}" 的标题与说明，保存文章后生效。`,
-    });
-  }, [activeReplaceTarget, caption, currentMarkdown, onInserted, summary]);
+  }, [
+    activeReplaceTarget,
+    caption,
+    getCurrentMarkdown,
+    onInserted,
+    summary,
+  ]);
 
   const submit = useCallback(async () => {
     if (effectiveMode === "replace" && !file) {
@@ -176,6 +241,20 @@ export function InteractiveInsertPanel({
       setMessage({ kind: "error", text: "请选择已审查的公开副本（.html）。" });
       return;
     }
+    const targetId =
+      effectiveMode === "replace"
+        ? activeReplaceTarget?.marker.id
+        : customId;
+    const baselineMetadata =
+      effectiveMode === "replace" &&
+      targetId &&
+      replaceBaselineRef.current?.id === targetId
+        ? {
+            caption: replaceBaselineRef.current.caption,
+            summary: replaceBaselineRef.current.summary,
+          }
+        : undefined;
+
     setBusy(true);
     setMessage(null);
     let result: Awaited<ReturnType<typeof uploadAndInsert>>;
@@ -186,12 +265,15 @@ export function InteractiveInsertPanel({
         caption,
         summary,
         mode: effectiveMode,
-        targetId:
-          effectiveMode === "replace"
-            ? activeReplaceTarget?.marker.id
-            : customId,
-        currentMarkdown,
+        targetId,
+        baselineMetadata,
+        currentMarkdown: getCurrentMarkdown
+          ? getCurrentMarkdown()
+          : latestMarkdownRef.current,
+        getCurrentMarkdown: () =>
+          getCurrentMarkdown ? getCurrentMarkdown() : latestMarkdownRef.current,
         offset: getCursorOffset?.(),
+        getCursorOffset,
       });
     } finally {
       setBusy(false);
@@ -206,30 +288,48 @@ export function InteractiveInsertPanel({
       return;
     }
 
-    onInserted(result.markdown, { cursorAfter: result.cursorAfter });
     const notes = [...result.normalizations, ...result.adaptations];
     const adaptedNote =
       notes.length > 0 ? `（自动完成：${notes.join("、")}）` : "";
-    setMessage({
-      kind: "ok",
-      text:
-        effectiveMode === "replace"
-          ? `已更新互动块 "${result.id}" → ${result.sha256.slice(0, 12)}…${adaptedNote}，保存草稿后生效。`
-          : `已插入互动内容（${result.id}）${adaptedNote}，保存草稿后生效。`,
-    });
-    if (effectiveMode === "insert") {
-      resetAll();
-    } else {
+
+    if (effectiveMode === "replace") {
+      replaceBaselineRef.current = {
+        id: result.id,
+        caption: result.resolvedCaption,
+        summary: result.resolvedSummary,
+      };
+      setCaption(result.resolvedCaption);
+      setSummary(result.resolvedSummary);
+
+      if (result.conflicts.length > 0) {
+        const conflictFields = formatConflictLabels(result.conflicts);
+        setMessage({
+          kind: "warn",
+          text: `已更新互动块 "${result.id}" → ${result.sha256.slice(0, 12)}…${adaptedNote}；检测到 ${conflictFields} 在上传期间同时在面板与正文中被修改为不同内容，已保留当前正文中的 ${conflictFields}，避免覆盖手写修改。`,
+        });
+      } else {
+        setMessage({
+          kind: "ok",
+          text: `已更新互动块 "${result.id}" → ${result.sha256.slice(0, 12)}…${adaptedNote}，保存草稿后生效。`,
+        });
+      }
       resetFile();
+    } else {
+      setMessage({
+        kind: "ok",
+        text: `已插入互动内容（${result.id}）${adaptedNote}，保存草稿后生效。`,
+      });
+      resetAll();
     }
+    onInserted(result.markdown, { cursorAfter: result.cursorAfter });
   }, [
     activeReplaceTarget,
     blogId,
     caption,
-    currentMarkdown,
     customId,
     effectiveMode,
     file,
+    getCurrentMarkdown,
     getCursorOffset,
     onInserted,
     resetAll,
@@ -308,6 +408,7 @@ export function InteractiveInsertPanel({
                     aria-pressed={effectiveMode === "insert"}
                     disabled={busy || disabled}
                     onClick={() => {
+                      replaceBaselineRef.current = null;
                       setMode("insert");
                       setMessage(null);
                     }}
@@ -525,7 +626,7 @@ export function InteractiveInsertPanel({
           {message ? (
             <div
               className={`mpf-interactive__message mpf-interactive__message--${message.kind}`}
-              role={message.kind === "error" ? "alert" : "status"}
+              role={message.kind === "ok" ? "status" : "alert"}
             >
               <p>{message.text}</p>
               {message.issues && message.issues.length > 1 && (

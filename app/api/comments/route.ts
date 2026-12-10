@@ -39,6 +39,10 @@ export async function GET(request: NextRequest) {
       return errorResponse("Invalid target", 400);
     }
 
+    if (!(await targetExists(targetId, targetType))) {
+      return errorResponse("Target not found", 404);
+    }
+
     if (parentId) {
       if (!(await parentMatchesTarget(parentId, targetId, targetType))) {
         return errorResponse("Parent comment not found", 404);
@@ -46,9 +50,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ docs: await getReplies(parentId) });
     }
 
-    if (!(await targetExists(targetId, targetType))) {
-      return errorResponse("Target not found", 404);
-    }
     return NextResponse.json(await getComments(targetId, targetType, 10, page));
   } catch (error) {
     console.error("Error fetching comments:", error);

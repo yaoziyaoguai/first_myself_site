@@ -123,6 +123,30 @@ describe("production migration deployment", () => {
     expect(packageJson.devDependencies).toHaveProperty("shadcn");
   });
 
+  it("grants the non-root nextjs runtime user write ownership of /app/.next while keeping server sources read-only", () => {
+    const dockerfile = readFileSync(
+      resolve(process.cwd(), "docker/Dockerfile"),
+      "utf8",
+    );
+    const adduserIndex = dockerfile.indexOf("adduser --system --uid 1001");
+    const copyNextIndex = dockerfile.indexOf(
+      "COPY --chown=nextjs:nodejs --from=builder /app/.next ./.next",
+    );
+    const cacheDirIndex = dockerfile.indexOf("mkdir -p /app/media /app/.next/cache");
+    const userSwitchIndex = dockerfile.indexOf("USER nextjs");
+
+    expect(adduserIndex).toBeGreaterThan(-1);
+    expect(copyNextIndex).toBeGreaterThan(adduserIndex);
+    expect(cacheDirIndex).toBeGreaterThan(copyNextIndex);
+    expect(userSwitchIndex).toBeGreaterThan(cacheDirIndex);
+    expect(dockerfile).toContain(
+      "chown -R nextjs:nodejs /app/media /app/.next/cache",
+    );
+    // 源码与 node_modules 必须保持 root:root 只读，遵循最小权限原则
+    expect(dockerfile).not.toContain("--chown=nextjs:nodejs --from=production-deps");
+    expect(dockerfile).not.toContain("--chown=nextjs:nodejs --from=builder /app/src");
+  });
+
   it("points the production CLI at a directory containing only executable migrations", () => {
     const migrationDir = resolve(process.cwd(), "src/payload/migrations");
     const nonMigrationFiles = readdirSync(migrationDir)
@@ -166,5 +190,50 @@ describe("production migration deployment", () => {
       "BLOG_AGENT_EMBEDDING_MODEL: ${{ vars.BLOG_AGENT_EMBEDDING_MODEL }}",
     );
     expect(workflow).not.toContain("NEXT_PUBLIC_BLOG_AGENT_API_KEY");
+  });
+
+  it("keeps .nvmrc aligned with CI, Docker, and package.json engines", () => {
+    const nvmrc = readFileSync(resolve(process.cwd(), ".nvmrc"), "utf8").trim();
+    const dockerfile = readFileSync(
+      resolve(process.cwd(), "docker/Dockerfile"),
+      "utf8",
+    );
+    const pkg = JSON.parse(
+      readFileSync(resolve(process.cwd(), "package.json"), "utf8"),
+    ) as { engines: { node: string } };
+
+    expect(nvmrc).toBe("22.23.5");
+    expect(dockerfile).toContain(`FROM node:${nvmrc}-alpine`);
+    expect(workflow).toContain(`node-version: '${nvmrc}'`);
+    expect(pkg.engines.node).toContain("^22.23.5");
+  });
+
+  it("bootstraps base Payload tables before altering columns in the initial production migration", () => {
+    const firstMigration = readFileSync(
+      resolve(
+        process.cwd(),
+        "src/payload/migrations/20260810_000000_add_configurable_content_columns.ts",
+      ),
+      "utf8",
+    );
+    const createProjectsIndex = firstMigration.indexOf(
+      'CREATE TABLE IF NOT EXISTS "projects"',
+    );
+    const createSettingsIndex = firstMigration.indexOf(
+      'CREATE TABLE IF NOT EXISTS "site_settings"',
+    );
+    const createBlogIndex = firstMigration.indexOf(
+      'CREATE TABLE IF NOT EXISTS "blog"',
+    );
+    const alterProjectsIndex = firstMigration.indexOf('ALTER TABLE "projects"');
+    const alterSettingsIndex = firstMigration.indexOf(
+      'ALTER TABLE "site_settings"',
+    );
+
+    expect(createProjectsIndex).toBeGreaterThan(-1);
+    expect(createSettingsIndex).toBeGreaterThan(-1);
+    expect(createBlogIndex).toBeGreaterThan(-1);
+    expect(alterProjectsIndex).toBeGreaterThan(createProjectsIndex);
+    expect(alterSettingsIndex).toBeGreaterThan(createSettingsIndex);
   });
 });

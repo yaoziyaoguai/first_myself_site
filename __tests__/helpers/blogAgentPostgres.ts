@@ -39,6 +39,10 @@ export async function createIsolatedPostgresDatabase(): Promise<IsolatedPostgres
     destroy: async () => {
       if (destroyed) return;
       destroyed = true;
+      // 销毁临时隔离库时允许 pg_terminate_backend 触发的 57P01 断连信号安静收尾，其它错误继续暴露
+      pool.on("error", (error: Error & { code?: string }) => {
+        if (error.code !== "57P01") throw error;
+      });
       await pool.end();
       await admin.query(
         "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()",

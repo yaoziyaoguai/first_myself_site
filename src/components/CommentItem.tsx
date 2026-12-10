@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "./ui/button";
+import { formatSiteDateTime } from "@/lib/siteDate";
 import { cn } from "@/lib/utils";
 import type { Comment } from "@/lib/comments";
 import { Trash2, MessageCircle, ChevronDown, ChevronUp } from "lucide-react";
@@ -31,17 +32,8 @@ export function CommentItem({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
 
-  // 格式化时间
-  const formatTime = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleString("zh-CN", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
+  // 使用固定 Asia/Shanghai 时区格式化时间，避免服务端与浏览器时区不同导致 SSR 水合失败
+  const formatTime = (dateString: string) => formatSiteDateTime(dateString);
 
   // 处理回复提交
   const handleReplySubmit = async (content: string, authorName: string) => {

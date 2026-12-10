@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 import { INTERACTIVE_HTML_ROUTE_HEADERS } from "./src/lib/interactive-html/headers";
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  experimental: {
+    optimizePackageImports: ["lucide-react", "@base-ui/react"],
+  },
   async redirects() {
     return [
       {
@@ -81,6 +85,16 @@ const nextConfig: NextConfig = {
       {
         source: "/api/blog/:id/interactive-html/:sha/preview",
         headers: headerEntries(INTERACTIVE_HTML_ROUTE_HEADERS),
+      },
+      {
+        source: "/visuals/:path*",
+        headers: [
+          {
+            // 无内容 hash 的静态视觉图不设 1 年 immutable，避免更新图谱后旧访客长期无法重新校验
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
       },
     ];
   },

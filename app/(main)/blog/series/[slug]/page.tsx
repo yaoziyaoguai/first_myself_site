@@ -2,22 +2,25 @@ import "../../../listing.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { ArticleBackLink } from "@/components/ArticleBackLink";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
 import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { getCurrentUser } from "@/lib/auth";
 import { sortSeriesArticles, type SeriesArticle } from "@/lib/blogSeries";
-import { OG_DEFAULT_PATH, summarizeExcerpt } from "@/lib/discovery";
+import {
+  articlePath,
+  OG_DEFAULT_PATH,
+  seriesPath,
+  summarizeExcerpt,
+} from "@/lib/discovery";
+import { decodeRouteSlug } from "@/lib/routeSlug";
 import {
   findBlogPostsForViewer,
   findPublishedSeriesBySlug,
 } from "@/lib/visitorContentCache";
 import { formatSiteDate } from "@/lib/siteDate";
-import {
-  articleTitleTransitionName,
-  resolveDomainVisual,
-  seriesTitleTransitionName,
-} from "@/lib/viewTransitions";
+import { resolveDomainVisual } from "@/lib/viewTransitions";
 
 export const dynamic = "force-dynamic";
 
@@ -25,17 +28,28 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
+const getSeriesPageData = cache(async (rawSlug: string) => {
+  const viewer = await getCurrentUser();
+  const decodedSlug = decodeRouteSlug(rawSlug);
+  const series = decodedSlug
+    ? await findPublishedSeriesBySlug(viewer, decodedSlug)
+    : null;
+  return { viewer, series };
+});
+
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const series = await findPublishedSeriesBySlug(await getCurrentUser(), slug);
+  const { series } = await getSeriesPageData(slug);
 
   if (!series) return { title: "合集未找到" };
   return {
     title: series.title,
     description: series.description,
-    alternates: { canonical: `/blog/series/${series.slug}` },
+    alternates: {
+      canonical: seriesPath(String(series.slug)),
+    },
     openGraph: {
       title: series.title,
       description: series.description,
@@ -49,8 +63,7 @@ export async function generateMetadata({
 
 export default async function BlogSeriesPage({ params }: PageProps) {
   const { slug } = await params;
-  const viewer = await getCurrentUser();
-  const series = await findPublishedSeriesBySlug(viewer, slug);
+  const { viewer, series } = await getSeriesPageData(slug);
 
   if (!series) notFound();
 
@@ -72,21 +85,14 @@ export default async function BlogSeriesPage({ params }: PageProps) {
     <SpotlightSurfaces className="site-shell page-space">
       <ArticleBackLink
         key={series.slug}
-        pathname={`/blog/series/${series.slug}`}
+        pathname={seriesPath(String(series.slug))}
         className="text-link mb-10"
       />
 
       <header className="tech-grid-backdrop grid gap-8 border-b border-border pb-9 lg:grid-cols-[minmax(0,1.25fr)_minmax(18rem,0.75fr)] lg:items-end lg:pb-12">
         <div className="max-w-4xl">
           <p className="eyebrow">文章合集</p>
-          <h1
-            className="mt-5 break-words text-pretty font-sans text-[2.25rem] font-medium leading-[1.25] tracking-[-0.035em] md:text-5xl"
-            style={{
-              viewTransitionName: seriesTitleTransitionName(
-                String(series.slug),
-              ),
-            }}
-          >
+          <h1 className="mt-5 break-words text-pretty font-sans text-[2.25rem] font-medium leading-[1.25] tracking-[-0.035em] md:text-5xl">
             {series.title}
           </h1>
           <p className="mt-5 max-w-3xl text-sm leading-7 text-muted-foreground md:text-base md:leading-8">
@@ -97,7 +103,7 @@ export default async function BlogSeriesPage({ params }: PageProps) {
               <Link
                 prefetch={false}
                 className="primary-link"
-                href={`/blog/${String(articles[0].slug)}`}
+                href={articlePath(String(articles[0].slug))}
               >
                 从第一篇开始读 →
               </Link>
@@ -138,20 +144,13 @@ export default async function BlogSeriesPage({ params }: PageProps) {
                 <Link
                   prefetch={false}
                   className="group article-row md:grid-cols-[7rem_minmax(0,1fr)_2rem]"
-                  href={`/blog/${String(article.slug)}`}
+                  href={articlePath(String(article.slug))}
                 >
                   <span className="font-mono text-xs text-muted-foreground">
                     第 {String(index + 1).padStart(2, "0")} 篇
                   </span>
                   <span>
-                    <span
-                      className="article-row-title"
-                      style={{
-                        viewTransitionName: articleTitleTransitionName(
-                          String(article.slug),
-                        ),
-                      }}
-                    >
+                    <span className="article-row-title">
                       {String(article.title ?? "未命名文章")}
                     </span>
                     <span className="article-row-excerpt">

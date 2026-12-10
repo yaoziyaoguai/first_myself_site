@@ -122,6 +122,16 @@ const Comments: CollectionConfig = {
       },
     },
   ],
+  // 加速顶层评论分页与回复批量拉取（B-tree 前缀等值过滤 + created_at 正反向有序扫描零额外排序），
+  // 索引名与列序同生产迁移 20261210_000000_add_comments_query_indexes 保持 1:1 一致。
+  indexes: [
+    {
+      fields: ["targetId", "targetType", "isDeleted", "createdAt"],
+    },
+    {
+      fields: ["parentId", "isDeleted", "createdAt"],
+    },
+  ],
   access: {
     // 公开访问只通过 /api/comments，由服务端显式投影公共字段。
     read: ({ req }) => canModerate(req.user?.role),

@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
-import { getClientIp } from "./rateLimit";
+import { getClientIpFromHeaders } from "./rateLimit";
 
 export type RequestIdentity = {
   ipHash: string;
@@ -67,16 +67,16 @@ export function maskNetworkPrefix(address: string): string {
   return `${groups.slice(0, 4).map((group) => group.toString(16)).join(":")}::/64`;
 }
 
-export function deriveRequestIdentity(
-  request: Request,
+export function deriveRequestIdentityFromHeaders(
+  headers: Pick<Headers, "get">,
   secret = process.env.PAYLOAD_SECRET ?? "",
 ): RequestIdentity {
   if (!secret) {
     throw new Error("PAYLOAD_SECRET is required to derive request identity");
   }
 
-  const address = getClientIp(request);
-  const userAgent = (request.headers.get("user-agent") || "unknown").slice(0, 512);
+  const address = getClientIpFromHeaders(headers);
+  const userAgent = (headers.get("user-agent") || "unknown").slice(0, 512);
 
   return {
     ipHash: hmac(secret, "interaction-ip", address),
@@ -84,4 +84,11 @@ export function deriveRequestIdentity(
     rateLimitKey: hmac(secret, "interaction-rate", address),
     networkPrefix: maskNetworkPrefix(address),
   };
+}
+
+export function deriveRequestIdentity(
+  request: Request,
+  secret = process.env.PAYLOAD_SECRET ?? "",
+): RequestIdentity {
+  return deriveRequestIdentityFromHeaders(request.headers, secret);
 }
