@@ -11,6 +11,8 @@ import * as migration_20260919_000000_add_blog_series from "./20260919_000000_ad
 import * as migration_20261021_000000_add_blog_interactive_html from "./20261021_000000_add_blog_interactive_html";
 import * as migration_20261122_000000_add_reader_fields_and_auth_timestamp from "./20261122_000000_add_reader_fields_and_auth_timestamp";
 import * as migration_20261210_000000_add_comments_query_indexes from "./20261210_000000_add_comments_query_indexes";
+import * as migration_20261211_000000_harden_legacy_schema_contracts from "./20261211_000000_harden_legacy_schema_contracts";
+import * as verifyLegacySchemaContracts from "./20261211_010000_verify_legacy_schema_contracts";
 
 export const migrations = [
   {
@@ -77,5 +79,15 @@ export const migrations = [
     up: migration_20261210_000000_add_comments_query_indexes.up,
     down: migration_20261210_000000_add_comments_query_indexes.down,
     name: "20261210_000000_add_comments_query_indexes",
+  },
+  {
+    up: migration_20261211_000000_harden_legacy_schema_contracts.up,
+    down: migration_20261211_000000_harden_legacy_schema_contracts.down,
+    name: "20261211_000000_harden_legacy_schema_contracts",
+  },
+  {
+    up: verifyLegacySchemaContracts.up,
+    down: verifyLegacySchemaContracts.down,
+    name: "20261211_010000_verify_legacy_schema_contracts",
   },
 ];

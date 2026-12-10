@@ -34,8 +34,11 @@ describe("Blog Agent GitHub source migration", () => {
     expect(source).toContain('ADD COLUMN IF NOT EXISTS "source_commit" varchar(64)');
     expect(source).toContain('ADD COLUMN IF NOT EXISTS "source_line_start" integer');
     expect(source).toContain('ADD COLUMN IF NOT EXISTS "source_line_end" integer');
-    expect(source).toContain('"source_line_start" IS NOT NULL');
-    expect(source).toContain('"source_line_end" IS NOT NULL');
+    const rule = source.replaceAll('"', "");
+    expect(rule).toContain("source_line_start IS NOT NULL");
+    expect(rule).toContain("source_line_end IS NOT NULL");
+    expect(rule).toContain("source_line_start >= 1");
+    expect(rule).toContain("source_line_end >= source_line_start");
     expect(source).not.toMatch(/UPDATE|DELETE|TRUNCATE/i);
   });
 });

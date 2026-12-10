@@ -6,7 +6,7 @@ import {
 
 export async function up({ db }: MigrateUpArgs): Promise<void> {
   // 空数据库冷启动基线：幂等补齐早期由 pushDevSchema 初始化的 Payload 核心枚举、基础表、外键与索引；
-  // 已初始化的存量数据库执行时全部 IF NOT EXISTS 短路跳过，随后统一走后续 12 条增量迁移。
+  // 已初始化的存量数据库执行时全部 IF NOT EXISTS 短路跳过，随后继续执行未登记的增量迁移。
   await db.execute(sql`
     DO $base_enums$
     BEGIN
