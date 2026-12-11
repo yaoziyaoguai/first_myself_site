@@ -317,8 +317,8 @@
   );
 }
 
-.hero-optical-plate:not([data-active]),
-.hero-optical-plate[data-active="true"],
+/* 通道图首次按需下载时，主图留在底层，避免慢网下出现空白。 */
+.hero-optical-plate,
 .hero-optical-channel-plate[data-active="true"] {
   opacity: 1;
 }
@@ -521,6 +521,12 @@
   display: grid;
   gap: 0.95rem;
   grid-template-columns: minmax(0, 1fr);
+}
+/* 只延后屏外卡片的背景请求。保留固定比例的画框和首屏光学台的交互通道。 */
+@media (scripting: enabled) {
+  .home-learning-grid[data-defer-images] .domain-visual-plate {
+    background-image: none;
+  }
 }
 @media (min-width: 768px) {
   .home-learning-grid {

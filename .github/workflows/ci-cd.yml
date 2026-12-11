@@ -132,7 +132,7 @@ jobs:
       - run: npm ci
       - name: Build
         run: npm run build
-      - name: Verify archive, RSS, cache invalidation and interactions in Chrome
+      - name: Verify homepage, archive, RSS, cache invalidation and interactions in Chrome
         env:
           NODE_ENV: production
         run: |
@@ -143,6 +143,7 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused \
             "$NEXT_PUBLIC_SERVER_URL/api/health" > /dev/null
+          node scripts/check-home-browser.mjs "$NEXT_PUBLIC_SERVER_URL"
           node scripts/check-archive-browser.mjs "$NEXT_PUBLIC_SERVER_URL"
           node scripts/check-cache-writes.mjs
 

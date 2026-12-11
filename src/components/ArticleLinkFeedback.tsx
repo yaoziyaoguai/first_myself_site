@@ -1,8 +1,8 @@
 "use client";
 
+import { clsx } from "clsx";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
 import { useLinkStatus } from "next/link";
-import { cn } from "@/lib/utils";
 
 interface ArticleLinkFeedbackProps {
   className?: string;
@@ -23,7 +23,7 @@ export function ArticleLinkFeedback({
     return (
       <span
         aria-live="polite"
-        className={cn(
+        className={clsx(
           "inline-flex min-h-6 items-center gap-2 whitespace-nowrap font-sans text-xs font-medium text-brand-ink",
           compact &&
             "col-start-1 row-start-1 justify-self-end md:col-auto md:row-auto",
@@ -46,9 +46,9 @@ export function ArticleLinkFeedback({
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "inline-flex items-center gap-2",
-        compact && "hidden md:inline-flex",
+      className={clsx(
+        "items-center gap-2",
+        compact ? "hidden md:inline-flex" : "inline-flex",
         className,
       )}
     >

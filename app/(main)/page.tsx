@@ -2,6 +2,7 @@ import "./listing.css";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { HeroOpticalStage } from "@/components/HeroOpticalStage";
+import { HomeLearningGrid } from "@/components/HomeLearningGrid";
 import { ProjectStatus } from "@/components/ProjectStatus";
 import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
@@ -351,7 +352,7 @@ async function renderHomeForViewer(viewer: Viewer) {
             </Link>
           ) : null}
         </div>
-        <div className="home-learning-grid">
+        <HomeLearningGrid>
           {learningAreas.map((area, index) => {
             const domain = resolveDomainVisual(
               `${area.title} ${area.description}`,
@@ -380,7 +381,7 @@ async function renderHomeForViewer(viewer: Viewer) {
               </article>
             );
           })}
-        </div>
+        </HomeLearningGrid>
       </section>
     </SpotlightSurfaces>
   );
