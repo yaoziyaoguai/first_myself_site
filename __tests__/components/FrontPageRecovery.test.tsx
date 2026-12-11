@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import NotFound from "@/app/(main)/not-found";
 import MainError from "@/app/(main)/error";
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/blog/missing",
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+
 vi.mock("@/lib/visitorContentCache", () => ({
   findArticleIndexForViewer: async () => ({
     docs: [

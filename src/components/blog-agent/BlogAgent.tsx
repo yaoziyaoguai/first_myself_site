@@ -7,6 +7,7 @@ import {
   type ComponentType,
 } from "react";
 import type { BlogAgentPanelProps } from "./BlogAgentPanel";
+import { canUseIntentPrefetch } from "../IntentPrefetchController";
 
 let cachedAgentPanel: ComponentType<BlogAgentPanelProps> | null = null;
 let agentPanelPromise: Promise<ComponentType<BlogAgentPanelProps>> | null = null;
@@ -63,6 +64,7 @@ export function BlogAgent({
     useState<ComponentType<BlogAgentPanelProps> | null>(() => cachedAgentPanel);
 
   const warmAgentPanel = useCallback(() => {
+    if (!canUseIntentPrefetch()) return;
     void preloadAgentPanel().catch(() => {
       // 悬停/聚焦预热失败保持静默，用户点击时会重新尝试拉取
     });
@@ -113,6 +115,7 @@ export function BlogAgent({
         aria-label="问问这篇文章，打开文章 Agent"
         aria-expanded={isOpen}
         onPointerEnter={warmAgentPanel}
+        onPointerDown={warmAgentPanel}
         onFocus={warmAgentPanel}
         onClick={isOpen ? undefined : openPanel}
       >

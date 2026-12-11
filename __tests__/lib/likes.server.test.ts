@@ -8,9 +8,13 @@ import {
   getLikeStatus,
 } from "@/lib/likes.server";
 import { getPayloadAPI } from "@/lib/payload";
+import { bumpContentEpoch } from "@/lib/cacheEpoch";
 
 describe("likes server service", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    bumpContentEpoch();
+  });
 
   it("counts likes without loading stored documents", async () => {
     const count = vi

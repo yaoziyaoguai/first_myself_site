@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from "react";
 import type { CommandRoute } from "./CommandMenuDialog";
+import { canUseIntentPrefetch } from "./IntentPrefetchController";
 
 type DialogComponentProps = {
   open: boolean;
@@ -58,6 +59,7 @@ export function CommandMenu({ routes }: { routes: readonly CommandRoute[] }) {
     );
 
   const warmCommandDialog = useCallback(() => {
+    if (!canUseIntentPrefetch()) return;
     void loadCommandDialog().catch(() => {
       // 悬停/聚焦预热失败保持静默，用户点击时会重新尝试拉取
     });
@@ -117,6 +119,7 @@ export function CommandMenu({ routes }: { routes: readonly CommandRoute[] }) {
         aria-label="搜索文章"
         aria-expanded={open}
         onPointerEnter={warmCommandDialog}
+        onPointerDown={warmCommandDialog}
         onFocus={warmCommandDialog}
         onClick={openMenu}
       >

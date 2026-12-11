@@ -1,4 +1,4 @@
-import type { CollectionConfig } from "payload";
+import type { CollectionConfig, PayloadRequest } from "payload";
 import { randomUUID } from "node:crypto";
 import { readSeriesArticles, saveSeriesArticles } from "../hooks/seriesArticles";
 import { revalidateVisitorContent } from "@/lib/visitorContentCache";
@@ -13,14 +13,16 @@ function isPublishedSeries(doc: unknown): boolean {
 async function revalidateSeriesChange({
   doc,
   previousDoc,
+  req,
 }: {
   doc?: unknown;
   previousDoc?: unknown;
+  req: PayloadRequest;
 }) {
   const visibilityWasReduced =
     isPublishedSeries(previousDoc) && !isPublishedSeries(doc);
   try {
-    await revalidateVisitorContent();
+    await revalidateVisitorContent(req);
   } catch (error) {
     if (visibilityWasReduced) throw error;
     console.warn("[cache] revalidate after blog series change failed:", error);
@@ -28,9 +30,9 @@ async function revalidateSeriesChange({
   return doc;
 }
 
-async function revalidateSeriesDelete({ doc }: { doc?: unknown }) {
+async function revalidateSeriesDelete({ doc, req }: { doc?: unknown; req: PayloadRequest }) {
   try {
-    await revalidateVisitorContent();
+    await revalidateVisitorContent(req);
   } catch (error) {
     if (isPublishedSeries(doc)) throw error;
     console.warn("[cache] revalidate after blog series delete failed:", error);

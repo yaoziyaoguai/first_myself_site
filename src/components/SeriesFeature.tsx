@@ -22,18 +22,12 @@ export function SeriesArchiveResults({
   const rawQuery = useSearchParams().get("q") ?? "";
   const deferredQuery = useDeferredValue(rawQuery);
 
-  // 与 ArticleIndex 对齐：预计算归一化检索串并走 deferredQuery，避免在隐藏 Tab 内每次按键同步重扫
+  // 未输入搜索词时不拼接或归一化合集内的文章标题。
   const indexedCollections = useMemo(
     () =>
       collections.map((collection) => ({
         collection,
-        haystack: normalizeSearchHaystack(
-          [
-            collection.series.title,
-            collection.series.description,
-            ...collection.articles.map((article) => article.title),
-          ].join(" "),
-        ),
+        haystack: null as string | null,
       })),
     [collections],
   );
@@ -42,7 +36,18 @@ export function SeriesArchiveResults({
     const terms = searchTerms(deferredQuery);
     if (terms.length === 0) return collections;
     return indexedCollections
-      .filter(({ haystack }) => matchesNormalizedHaystack(haystack, terms))
+      .filter((entry) => {
+        if (entry.haystack === null) {
+          entry.haystack = normalizeSearchHaystack(
+            [
+              entry.collection.series.title,
+              entry.collection.series.description,
+              ...entry.collection.articles.map((article) => article.title),
+            ].join(" "),
+          );
+        }
+        return matchesNormalizedHaystack(entry.haystack, terms);
+      })
       .map(({ collection }) => collection);
   }, [collections, deferredQuery, indexedCollections]);
 

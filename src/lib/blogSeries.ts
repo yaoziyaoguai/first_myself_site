@@ -66,7 +66,7 @@ export function sortSeriesArticles(articles: SeriesArticle[]): SeriesArticle[] {
 }
 
 export function buildSeriesCollections(
-  articles: SeriesArticle[],
+  articles: readonly SeriesArticle[],
   minimumArticles = 1,
 ): BlogSeriesCollection[] {
   const grouped = new Map<string, BlogSeriesCollection>();

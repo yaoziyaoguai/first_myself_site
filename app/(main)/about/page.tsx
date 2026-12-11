@@ -7,6 +7,7 @@ import {
   type TechGroup,
 } from "@/content/siteDefaults";
 import { resolveArray, resolveText } from "@/lib/contentFallback";
+import { getOrBuildAnonymousPage } from "@/lib/anonymousPageCache";
 import { getCurrentUser } from "@/lib/auth";
 import {
   findAboutGlobalForViewer,
@@ -22,8 +23,19 @@ export const metadata: Metadata = {
   alternates: { canonical: "/about" },
 };
 
+type Viewer = Awaited<ReturnType<typeof getCurrentUser>>;
+
 export default async function AboutPage() {
   const viewer = await getCurrentUser();
+  if (!viewer) {
+    return getOrBuildAnonymousPage("page:about", () =>
+      renderAboutPageForViewer(null),
+    );
+  }
+  return renderAboutPageForViewer(viewer);
+}
+
+async function renderAboutPageForViewer(viewer: Viewer) {
   const [settings, about] = await Promise.all([
     findSiteSettingsForViewer(viewer),
     findAboutGlobalForViewer(viewer),

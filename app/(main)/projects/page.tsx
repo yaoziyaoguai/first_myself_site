@@ -6,6 +6,7 @@ import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
 import { projectLifecycle, ProjectStatus } from "@/components/ProjectStatus";
 import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { siteDefaults } from "@/content/siteDefaults";
+import { getOrBuildAnonymousPage } from "@/lib/anonymousPageCache";
 import { getCurrentUser } from "@/lib/auth";
 import { articlePath } from "@/lib/discovery";
 import {
@@ -22,8 +23,19 @@ export const metadata: Metadata = {
   alternates: { canonical: "/projects" },
 };
 
+type Viewer = Awaited<ReturnType<typeof getCurrentUser>>;
+
 export default async function ProjectsPage() {
   const viewer = await getCurrentUser();
+  if (!viewer) {
+    return getOrBuildAnonymousPage("page:projects", () =>
+      renderProjectsPageForViewer(null),
+    );
+  }
+  return renderProjectsPageForViewer(viewer);
+}
+
+async function renderProjectsPageForViewer(viewer: Viewer) {
   const [result, archive] = await Promise.all([
     findProjectsForViewer(viewer, 50),
     findArticleIndexForViewer(null),

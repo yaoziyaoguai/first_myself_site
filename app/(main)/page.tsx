@@ -10,11 +10,12 @@ import {
   type ContentCard,
   type Direction,
 } from "@/content/siteDefaults";
+import { getOrBuildAnonymousPage } from "@/lib/anonymousPageCache";
+import { getArchiveDerivedViewModel } from "@/lib/articleViewModels";
 import { getCurrentUser } from "@/lib/auth";
 import { resolveArray, resolveText } from "@/lib/contentFallback";
 import { articlePath, seriesPath, summarizeExcerpt } from "@/lib/discovery";
 import { articleTags } from "@/lib/articleDiscovery";
-import { buildSeriesCollections, type SeriesArticle } from "@/lib/blogSeries";
 import {
   findArticleIndexForViewer,
   findHomeGlobalForViewer,
@@ -31,8 +32,9 @@ const domainTagLabels = {
   harness: "ESCAPEMENT // AGENT HARNESS",
 } as const;
 
-export default async function Home() {
-  const viewer = await getCurrentUser();
+type Viewer = Awaited<ReturnType<typeof getCurrentUser>>;
+
+async function renderHomeForViewer(viewer: Viewer) {
   const admin = viewer?.role === "admin";
   const [home, postsResult, projectsResult] = await Promise.all([
     findHomeGlobalForViewer(viewer),
@@ -66,8 +68,8 @@ export default async function Home() {
       : siteDefaults.projects;
   const featuredPost = postsResult.docs[0] ?? null;
   const recentPosts = postsResult.docs.slice(1, 4);
-  const seriesCollections = buildSeriesCollections(
-    postsResult.docs as unknown as SeriesArticle[],
+  const { collections: seriesCollections } = getArchiveDerivedViewModel(
+    postsResult.docs,
   );
   const [featuredCollection] = seriesCollections;
 
@@ -382,4 +384,14 @@ export default async function Home() {
       </section>
     </SpotlightSurfaces>
   );
+}
+
+export default async function Home() {
+  const viewer = await getCurrentUser();
+  if (!viewer) {
+    return getOrBuildAnonymousPage("page:home", () =>
+      renderHomeForViewer(null),
+    );
+  }
+  return renderHomeForViewer(viewer);
 }

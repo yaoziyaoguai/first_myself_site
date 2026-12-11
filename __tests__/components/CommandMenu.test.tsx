@@ -14,7 +14,7 @@ const pushMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
   usePathname: vi.fn(() => "/blog/langfuse-ingest"),
-  useRouter: vi.fn(() => ({ push: pushMock })),
+  useRouter: vi.fn(() => ({ push: pushMock, prefetch: vi.fn() })),
 }));
 
 const routes = [
@@ -136,6 +136,22 @@ describe("CommandMenu", () => {
     const mark = container.querySelector("mark.command-highlight");
     expect(mark).toHaveTextContent("Ｌａｎｇｆｕｓｅ");
     expect(container.textContent).toBe("前缀 Ｌａｎｇｆｕｓｅ 双路压测");
+  });
+
+  it("does not warm the index on a metered connection but still opens on demand", async () => {
+    vi.stubGlobal("navigator", Object.create(navigator, {
+      connection: { value: { saveData: true } },
+    }));
+    render(<CommandMenu routes={routes} />);
+    const trigger = screen.getByRole("button", { name: "搜索文章" });
+    fireEvent.pointerEnter(trigger);
+    fireEvent.pointerDown(trigger);
+    fireEvent.focus(trigger);
+    await vi.dynamicImportSettled();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    await screen.findByRole("list", { name: "文章与笔记" });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("deduplicates concurrent hover prefetch + open into 1 request, then revalidates Revision 2 on reopen with once-encoded article links", async () => {

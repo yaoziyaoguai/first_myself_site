@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
+import { RefreshMissingArticle } from "@/components/IntentPrefetchController";
 import { articlePath } from "@/lib/discovery";
 import { findArticleIndexForViewer } from "@/lib/visitorContentCache";
 
 export default async function NotFound() {
   const { docs } = await findArticleIndexForViewer(null);
+  const recent = docs.slice(0, 3);
 
   return (
     <section className="site-shell page-space" aria-labelledby="missing-title">
+      <RefreshMissingArticle recentPaths={recent.map((post) => articlePath(post.slug))} />
       <header className="page-header site-message tech-grid-backdrop">
         <div className="optical-fault-badge" aria-hidden="true">
           <span className="optical-fault-dot" />
@@ -33,7 +36,7 @@ export default async function NotFound() {
           <p className="eyebrow">RECENT DISPATCHES</p>
           <h2 className="section-title mt-3">最近公开文章</h2>
           <ul className="mt-4 divide-y divide-border border-y border-border">
-            {docs.slice(0, 3).map((post, index) => (
+            {recent.map((post, index) => (
               <li key={post.id}>
                 <Link
                   prefetch={false}

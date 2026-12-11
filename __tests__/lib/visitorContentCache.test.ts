@@ -149,4 +149,26 @@ describe("visitor content cache security boundary", () => {
     await revalidateVisitorContent();
     expect(mocks.revalidateTag).toHaveBeenCalledWith("content", { expire: 0 });
   });
+
+  it("rejects a previous disk snapshot even if tag expiry has not finished", async () => {
+    const { findBlogPostBySlugForViewer, revalidateVisitorContent } = await loadCacheModule();
+    const read = () => findBlogPostBySlugForViewer(null, "withdrawn");
+    expect(await read()).toMatchObject({ marker: "withdrawn" });
+    mocks.find.mockResolvedValue({ docs: [] });
+    // 当前模拟的 L2 不处理标签失效，持续返回撤回前的快照。
+    await revalidateVisitorContent();
+    expect(await Promise.all([read(), read()])).toEqual([null, null]);
+    expect(mocks.find).toHaveBeenCalledTimes(2);
+  });
+
+  it("propagates a write from an independently loaded route to a warm page", async () => {
+    const reader = await loadCacheModule();
+    const read = () => reader.findBlogPostBySlugForViewer(null, "old-slug");
+    expect(await read()).toMatchObject({ marker: "old-slug" });
+    vi.resetModules();
+    const writer = await import("@/lib/visitorContentCache");
+    mocks.find.mockResolvedValue({ docs: [] });
+    await writer.revalidateVisitorContent();
+    expect(await read()).toBeNull();
+  });
 });

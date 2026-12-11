@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ArticleBackLink } from "@/components/ArticleBackLink";
+import { getOrBuildAnonymousPage } from "@/lib/anonymousPageCache";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
 import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { getCurrentUser } from "@/lib/auth";
@@ -37,6 +38,8 @@ const getSeriesPageData = cache(async (rawSlug: string) => {
   return { viewer, series };
 });
 
+const seriesMetadataCache = new WeakMap<object, Metadata>();
+
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
@@ -44,7 +47,10 @@ export async function generateMetadata({
   const { series } = await getSeriesPageData(slug);
 
   if (!series) return { title: "合集未找到" };
-  return {
+  const cachedMeta = seriesMetadataCache.get(series);
+  if (cachedMeta) return cachedMeta;
+
+  const built: Metadata = {
     title: series.title,
     description: series.description,
     alternates: {
@@ -59,7 +65,14 @@ export async function generateMetadata({
       ],
     },
   };
+  seriesMetadataCache.set(series, built);
+  return built;
 }
+
+type Viewer = Awaited<ReturnType<typeof getCurrentUser>>;
+type SeriesDoc = NonNullable<
+  Awaited<ReturnType<typeof getSeriesPageData>>["series"]
+>;
 
 export default async function BlogSeriesPage({ params }: PageProps) {
   const { slug } = await params;
@@ -67,6 +80,16 @@ export default async function BlogSeriesPage({ params }: PageProps) {
 
   if (!series) notFound();
 
+  if (!viewer) {
+    return getOrBuildAnonymousPage(series, () =>
+      renderSeriesPageForViewer(null, series),
+    );
+  }
+
+  return renderSeriesPageForViewer(viewer, series);
+}
+
+async function renderSeriesPageForViewer(viewer: Viewer, series: SeriesDoc) {
   const result = await findBlogPostsForViewer(viewer, {
     limit: 500,
     depth: 0,

@@ -1,4 +1,5 @@
 import type { CollectionConfig } from "payload";
+import { invalidateInteraction } from "@/lib/interactionCache";
 
 const canModerate = (role: unknown) => role === "admin" || role === "editor";
 
@@ -25,6 +26,18 @@ const Comments: CollectionConfig = {
           data.content = content.trim();
         }
         return data;
+      },
+    ],
+    afterChange: [
+      async ({ doc, previousDoc, req }) => {
+        await invalidateInteraction(req, "comments", doc, previousDoc);
+        return doc;
+      },
+    ],
+    afterDelete: [
+      async ({ doc, req }) => {
+        await invalidateInteraction(req, "comments", doc);
+        return doc;
       },
     ],
   },

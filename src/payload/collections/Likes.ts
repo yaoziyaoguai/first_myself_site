@@ -1,4 +1,5 @@
 import type { CollectionConfig } from "payload";
+import { invalidateInteraction } from "@/lib/interactionCache";
 
 const canModerate = (role: unknown) => role === "admin" || role === "editor";
 
@@ -7,6 +8,20 @@ const Likes: CollectionConfig = {
   admin: {
     useAsTitle: "targetId",
     defaultColumns: ["targetType", "targetId", "createdAt"],
+  },
+  hooks: {
+    afterChange: [
+      async ({ doc, previousDoc, req }) => {
+        await invalidateInteraction(req, "likes", doc, previousDoc);
+        return doc;
+      },
+    ],
+    afterDelete: [
+      async ({ doc, req }) => {
+        await invalidateInteraction(req, "likes", doc);
+        return doc;
+      },
+    ],
   },
   fields: [
     {
