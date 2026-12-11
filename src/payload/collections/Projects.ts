@@ -1,5 +1,5 @@
 import type { CollectionConfig } from "payload";
-import { revalidateVisitorContent } from "@/lib/visitorContentCache";
+import { revalidateSiteConfiguration } from "@/lib/visitorContentCache";
 
 const Projects: CollectionConfig = {
   slug: "projects",
@@ -24,15 +24,15 @@ const Projects: CollectionConfig = {
     ],
     // 项目增删改后让首页访客数据缓存失效（60s 兜底仍在）
     afterChange: [
-      async () => {
-        await revalidateVisitorContent().catch((error) => {
+      async ({ req }) => {
+        await revalidateSiteConfiguration(req).catch((error) => {
           console.warn("[cache] revalidate after projects change failed:", error);
         });
       },
     ],
     afterDelete: [
-      async () => {
-        await revalidateVisitorContent().catch((error) => {
+      async ({ req }) => {
+        await revalidateSiteConfiguration(req).catch((error) => {
           console.warn("[cache] revalidate after projects delete failed:", error);
         });
       },

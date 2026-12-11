@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "../globals.css";
 import { isAdmin } from "@/lib/auth";
 import { Footer } from "@/components/Footer";
+import { IntentPrefetchController } from "@/components/IntentPrefetchController";
 import { Navbar } from "@/components/Navbar";
 import { AnalyticsTracker } from "@/components/AnalyticsTracker";
 import { SITE_URL, siteDefaults } from "@/content/siteDefaults";
@@ -66,10 +67,11 @@ export const metadata: Metadata = {
   },
 };
 
+const SITE_JSON_LD_HTML = serializeJsonLd(buildSiteJsonLd());
+
 export default async function MainRootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const siteJsonLd = buildSiteJsonLd();
   const admin = await isAdmin();
 
   return (
@@ -85,9 +87,10 @@ export default async function MainRootLayout({
       <body className="flex min-h-screen flex-col antialiased">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: serializeJsonLd(siteJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: SITE_JSON_LD_HTML }}
         />
         <AnalyticsTracker />
+        <IntentPrefetchController />
         <a className="skip-link" href="#main-content">
           跳到主要内容
         </a>

@@ -1,7 +1,9 @@
 import { cache } from "react";
 import type { MetadataRoute } from "next";
-import type { GlobalAfterChangeHook, PaginatedDocs, SelectType } from "payload";
+import type { GlobalAfterChangeHook, PaginatedDocs, PayloadRequest, SelectType } from "payload";
 import { buildBlogFrontendWhere } from "@/lib/blogVisibility";
+import { bumpContentEpoch, createEpochCache, getContentEpoch } from "@/lib/cacheEpoch";
+import { invalidateAfterCommit } from "@/lib/cacheTransactions";
 import {
   buildSitemapEntries,
   renderRssFeed,
@@ -9,10 +11,11 @@ import {
 } from "@/lib/discovery";
 
 /**
- * 访客视角的内容查询缓存。
+ * 访客视角的内容查询缓存（进程内 L1 内存 + Next.js L2 增量缓存双层架构）。
  *
  * 前台核心页面与公开订阅路由（首页/列表/文章详情/RSS/Sitemap）统一走共享访客数据缓存，
- * 用 `content` tag 失效，60 秒 revalidate 兜底（防钩子遗漏造成长期陈旧）。
+ * L1 以 `cacheEpoch` + 60 秒 TTL 驻留内存并提供并发 singleflight 合并，消除每次热请求的磁盘文件读取与 JSON 反序列化；
+ * L2 用 `content` tag 失效，60 秒 revalidate 兜底（防钩子遗漏造成长期陈旧）。
  *
  * 安全边界：任何登录态（admin/editor/普通用户）都绕过缓存直接查库——
  * private 文章与草稿永远不会进入共享缓存；未登录查询固定使用访客 where + overrideAccess: false。
@@ -29,17 +32,30 @@ async function getPayloadInstance() {
 
 const CACHE_TAG = "content";
 const REVALIDATE_SECONDS = 60;
+const L1_TTL_MS = REVALIDATE_SECONDS * 1_000;
+const MAX_L1_ENTRIES_PER_QUERY = 128;
 
 const BYPASS_CACHE = !!process.env.VITEST;
 
-export function revalidateVisitorContent() {
-  return import("next/cache").then(({ revalidateTag }) =>
-    revalidateTag(CACHE_TAG, { expire: 0 }),
-  );
+export async function revalidateVisitorContent(req?: PayloadRequest) {
+  bumpContentEpoch();
+  if (req) await invalidateAfterCommit(req, bumpContentEpoch);
+  const { revalidateTag } = await import("next/cache");
+  revalidateTag(CACHE_TAG, { expire: 0 });
+}
+
+// 首次启动时 Payload 通过 Local API 初始化全局配置和项目，此时没有 Next 请求上下文。
+export async function revalidateSiteConfiguration(req: PayloadRequest) {
+  if (req.payloadAPI === "local") {
+    bumpContentEpoch();
+    await invalidateAfterCommit(req, bumpContentEpoch);
+  } else {
+    await revalidateVisitorContent(req);
+  }
 }
 
 export const revalidateVisitorGlobal: GlobalAfterChangeHook = async ({ doc, req }) => {
-  if (req.payloadAPI !== "local") await revalidateVisitorContent();
+  await revalidateSiteConfiguration(req);
   return doc;
 };
 
@@ -64,7 +80,7 @@ const articleIndexSelect = {
   seriesOrder: true,
 } as const;
 
-type ArticleIndexRecord = {
+export type ArticleIndexRecord = {
   id: string | number;
   slug: string;
   title: string;
@@ -107,17 +123,27 @@ function visitorQuery<Args extends unknown[], Result>(
   key: string,
   query: (...args: Args) => Promise<Result>,
 ) {
-  let cached: typeof query;
-  return async (...args: Args) => {
+  const memory = createEpochCache<string, Result>(MAX_L1_ENTRIES_PER_QUERY, L1_TTL_MS);
+  const readSnapshot = async (...args: Args) => ({
+    epoch: getContentEpoch(),
+    value: await query(...args),
+  });
+  let cached: typeof readSnapshot;
+
+  return (...args: Args) => memory.load(JSON.stringify(args), async () => {
     if (!cached) {
       const { unstable_cache } = await import("next/cache");
-      cached = unstable_cache(query, [key], {
+      cached = unstable_cache(readSnapshot, [key], {
         tags: [CACHE_TAG],
         revalidate: REVALIDATE_SECONDS,
       });
     }
-    return cached(...args);
-  };
+    // 标签失效由 Next 在请求结束时执行，旧查询还可能更晚写回磁盘。
+    // 保持稳定的 L2 键，只采纳同一世代开始读取的数据。
+    const snapshot = await cached(...args);
+    if (snapshot.epoch !== getContentEpoch()) return query(...args);
+    return snapshot.value;
+  });
 }
 
 const findBlogPostsCached = visitorQuery("blog-posts-visitor", (opts: ListOpts) =>

@@ -28,13 +28,23 @@ export type ArticleIndexEntry = {
 
 type IndexedArticleRecord = {
   article: ArticleIndexEntry;
-  haystack: string;
+  haystack: string | null;
   tagSet: ReadonlySet<string>;
   year: string;
   displayDate: string;
 };
 
 const PAGE_SIZE = 25;
+
+function getRecordHaystack(record: IndexedArticleRecord): string {
+  if (record.haystack === null) {
+    const { article } = record;
+    record.haystack = normalizeSearchHaystack(
+      `${article.title} ${article.excerpt} ${article.tags.join(" ")}`,
+    );
+  }
+  return record.haystack;
+}
 
 export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
   const searchParams = useSearchParams();
@@ -51,7 +61,7 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
   const visibleCount = page * PAGE_SIZE;
   const [expanded, setExpanded] = useState(false);
 
-  // 一次性预计算 NFKC 小写检索串、标签哈希集与展示日期，避免每次按键对 500 篇文章重复归一化
+  // 标签筛选无需读取摘要，等首次文字搜索再做 NFKC 归一化。
   const { indexedArticles, topics } = useMemo(() => {
     const counts = new Map<string, number>();
     const indexed: IndexedArticleRecord[] = new Array(articles.length);
@@ -64,9 +74,7 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
       }
       indexed[i] = {
         article,
-        haystack: normalizeSearchHaystack(
-          `${article.title} ${article.excerpt} ${article.tags.join(" ")}`,
-        ),
+        haystack: null,
         tagSet,
         year: article.date.slice(0, 4),
         displayDate: article.date.replaceAll("-", "."),
@@ -94,7 +102,10 @@ export function ArticleIndex({ articles }: { articles: ArticleIndexEntry[] }) {
       for (let i = 0; i < selectedTags.length; i++) {
         if (!record.tagSet.has(selectedTags[i]!)) return false;
       }
-      return terms.length === 0 || matchesNormalizedHaystack(record.haystack, terms);
+      return (
+        terms.length === 0 ||
+        matchesNormalizedHaystack(getRecordHaystack(record), terms)
+      );
     });
   }, [deferredQuery, indexedArticles, selectedTags]);
 

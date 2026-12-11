@@ -1,4 +1,4 @@
-import type { CollectionConfig } from "payload";
+import type { CollectionConfig, PayloadRequest } from "payload";
 import { revalidateVisitorContent } from "@/lib/visitorContentCache";
 import { getBlogAgentDatabasePool } from "@/lib/blog-agent/database";
 import { checkInteractiveGate, interactiveQueryable } from "@/lib/interactive-html/gate";
@@ -28,14 +28,16 @@ function isPublicBlogDocument(doc: unknown): boolean {
 async function revalidateBlogChange({
   doc,
   previousDoc,
+  req,
 }: {
   doc?: unknown;
   previousDoc?: unknown;
+  req: PayloadRequest;
 }) {
   const visibilityWasReduced =
     isPublicBlogDocument(previousDoc) && !isPublicBlogDocument(doc);
   try {
-    await revalidateVisitorContent();
+    await revalidateVisitorContent(req);
   } catch (error) {
     if (visibilityWasReduced) throw error;
     console.warn("[cache] revalidate after blog change failed:", error);
@@ -43,9 +45,9 @@ async function revalidateBlogChange({
   return doc;
 }
 
-async function revalidateBlogDelete({ doc }: { doc?: unknown }) {
+async function revalidateBlogDelete({ doc, req }: { doc?: unknown; req: PayloadRequest }) {
   try {
-    await revalidateVisitorContent();
+    await revalidateVisitorContent(req);
   } catch (error) {
     if (isPublicBlogDocument(doc)) throw error;
     console.warn("[cache] revalidate after blog delete failed:", error);

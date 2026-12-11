@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { buildConfig } from "payload";
 import { postgresAdapter } from "@payloadcms/db-postgres";
+import { installCacheInvalidation } from "./src/lib/cacheTransactions";
 import { lexicalEditor } from "@payloadcms/richtext-lexical";
 import { validateRequiredEnvVars } from "@/lib/env";
 
@@ -48,6 +49,7 @@ export default buildConfig({
   }),
   secret: process.env.PAYLOAD_SECRET!,
   onInit: async (payload) => {
+    installCacheInvalidation(payload.db);
     const changed = await backfillConfigurableContent(payload);
     if (changed) {
       payload.logger.info("Configurable site content initialized");

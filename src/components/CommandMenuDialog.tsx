@@ -24,6 +24,7 @@ import {
   type RefObject,
 } from "react";
 import { ArticleLinkFeedback } from "@/components/ArticleLinkFeedback";
+import { triggerIntentPrefetch } from "@/components/IntentPrefetchController";
 import { searchTerms } from "@/lib/articleDiscovery";
 import { articlePath } from "@/lib/discovery";
 import { flashHeadingWhenVisible } from "@/lib/headingFlash";
@@ -474,6 +475,10 @@ export function CommandMenuDialog({
   );
 
   const active = Math.max(0, Math.min(selected, entries.length - 1));
+  const activeHref =
+    entries[active] && "href" in entries[active]
+      ? entries[active].href
+      : undefined;
 
   // 键盘上下键移动时确保当前高亮项始终处于滚动容器可视区域内
   useEffect(() => {
@@ -482,6 +487,16 @@ export function CommandMenuDialog({
       ?.querySelector<HTMLElement>('li[data-active="true"]')
       ?.scrollIntoView?.({ block: "nearest" });
   }, [active, open]);
+
+  useEffect(() => {
+    if (!open || !query.trim() || !activeHref) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      triggerIntentPrefetch(router, activeHref);
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [activeHref, open, query, router]);
 
   const groupedEntries = useMemo(() => {
     const groups: Array<{

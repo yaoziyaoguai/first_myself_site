@@ -1,5 +1,6 @@
 import "./article.css";
 import { ArticleBackLink } from "@/components/ArticleBackLink";
+import { getOrBuildAnonymousPage } from "@/lib/anonymousPageCache";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -99,6 +100,8 @@ const getArticlePageData = cache(async (rawSlug: string) => {
   return { viewer, post };
 });
 
+const articleMetadataCache = new WeakMap<object, Metadata>();
+
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
@@ -106,7 +109,6 @@ export async function generateMetadata({
   const { post } = await getArticlePageData(slug);
 
   const defaultDescription = siteDefaults.blog.description;
-  const description = post?.excerpt || defaultDescription;
 
   if (!post) {
     return {
@@ -115,7 +117,11 @@ export async function generateMetadata({
     };
   }
 
-  return buildArticleMetadata({
+  const cachedMeta = articleMetadataCache.get(post);
+  if (cachedMeta) return cachedMeta;
+
+  const description = post.excerpt || defaultDescription;
+  const built = buildArticleMetadata({
     title: post.title,
     slug: post.slug,
     description,
@@ -125,7 +131,14 @@ export async function generateMetadata({
     publicImage: post.status === "published" && post.visibility === "public",
     tags: articleTags(post.tags),
   });
+  articleMetadataCache.set(post, built);
+  return built;
 }
+
+type Viewer = Awaited<ReturnType<typeof getCurrentUser>>;
+type BlogPostDoc = NonNullable<
+  Awaited<ReturnType<typeof getArticlePageData>>["post"]
+>;
 
 export default async function BlogPostPage({ params }: PageProps) {
   const { slug } = await params;
@@ -135,6 +148,16 @@ export default async function BlogPostPage({ params }: PageProps) {
     notFound();
   }
 
+  if (!viewer) {
+    return getOrBuildAnonymousPage(post, () =>
+      renderBlogPostForViewer(null, post),
+    );
+  }
+
+  return renderBlogPostForViewer(viewer, post);
+}
+
+async function renderBlogPostForViewer(viewer: Viewer, post: BlogPostDoc) {
   const admin = viewer?.role === "admin";
   const editUrl =
     admin && post.id ? `/admin/collections/blog/${post.id}` : null;

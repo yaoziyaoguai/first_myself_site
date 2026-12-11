@@ -7,12 +7,10 @@ import { ArticleArchive } from "@/components/ArticleArchive";
 import { SeriesArchiveResults } from "@/components/SeriesFeature";
 import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { siteDefaults } from "@/content/siteDefaults";
+import { getOrBuildAnonymousPage } from "@/lib/anonymousPageCache";
+import { getArchiveDerivedViewModel } from "@/lib/articleViewModels";
 import { getCurrentUser } from "@/lib/auth";
-import { buildSeriesCollections, type SeriesArticle } from "@/lib/blogSeries";
-import { summarizeExcerpt } from "@/lib/discovery";
 import { findArticleIndexForViewer } from "@/lib/visitorContentCache";
-import { articleTags } from "@/lib/articleDiscovery";
-import { formatSiteDate } from "@/lib/siteDate";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -21,11 +19,12 @@ export const metadata: Metadata = {
   alternates: { canonical: "/blog" },
 };
 
-export default async function BlogPage() {
-  const viewer = await getCurrentUser();
+type Viewer = Awaited<ReturnType<typeof getCurrentUser>>;
+
+async function renderBlogPageForViewer(viewer: Viewer) {
   const result = await findArticleIndexForViewer(viewer);
-  const collections = buildSeriesCollections(
-    result.docs as unknown as SeriesArticle[],
+  const { articles: indexedEntries, collections } = getArchiveDerivedViewModel(
+    result.docs,
   );
   const canManageSeries = viewer?.role === "admin";
   const showSeries = collections.length > 0 || canManageSeries;
@@ -37,18 +36,7 @@ export default async function BlogPage() {
       >
         全部文章
       </h2>
-      <ArticleIndex
-        articles={result.docs.map((post) => ({
-          id: String(post.id),
-          slug: String(post.slug),
-          title: String(post.title),
-          excerpt: summarizeExcerpt(post.excerpt, 170),
-          date: formatSiteDate(post.publishedDate),
-          publishedDate: post.publishedDate,
-          readingTime: post.readingTime,
-          tags: articleTags(post.tags),
-        }))}
-      />
+      <ArticleIndex articles={indexedEntries} />
     </section>
   );
   const series = (
@@ -110,4 +98,14 @@ export default async function BlogPage() {
       )}
     </SpotlightSurfaces>
   );
+}
+
+export default async function BlogPage() {
+  const viewer = await getCurrentUser();
+  if (!viewer) {
+    return getOrBuildAnonymousPage("page:blog", () =>
+      renderBlogPageForViewer(null),
+    );
+  }
+  return renderBlogPageForViewer(viewer);
 }

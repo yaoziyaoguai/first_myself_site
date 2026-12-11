@@ -1,4 +1,8 @@
 import type { Comment } from "./comments";
+import {
+  getCachedFirstPageComments,
+  invalidateCommentsCache,
+} from "./interactionCache";
 import type { InteractionTargetType } from "./interactionTarget";
 import { getPayloadAPI } from "./payload";
 
@@ -27,11 +31,11 @@ const publicCommentSelect = {
   createdAt: true,
 } as const;
 
-export async function getComments(
+async function queryCommentsDirect(
   targetId: string,
   targetType: InteractionTargetType,
-  limit = 10,
-  page = 1,
+  limit: number,
+  page: number,
 ): Promise<{ docs: Comment[]; totalDocs: number; totalPages: number }> {
   const payload = await getPayloadAPI();
   const result = await payload.find({
@@ -92,6 +96,20 @@ export async function getComments(
   };
 }
 
+export async function getComments(
+  targetId: string,
+  targetType: InteractionTargetType,
+  limit = 10,
+  page = 1,
+): Promise<{ docs: Comment[]; totalDocs: number; totalPages: number }> {
+  if (limit === 10 && page === 1) {
+    return getCachedFirstPageComments(targetId, targetType, () =>
+      queryCommentsDirect(targetId, targetType, limit, page),
+    );
+  }
+  return queryCommentsDirect(targetId, targetType, limit, page);
+}
+
 export async function getReplies(parentId: string): Promise<Comment[]> {
   const payload = await getPayloadAPI();
   const result = await payload.find({
@@ -143,6 +161,7 @@ export async function createComment(
     },
     overrideAccess: true,
   });
+  invalidateCommentsCache(data.targetId, data.targetType);
   return toPublicComment(result as StoredComment);
 }
 
@@ -154,6 +173,7 @@ export async function softDeleteComment(commentId: string): Promise<{ id: string
     data: { isDeleted: true, deletedBy: "admin" },
     overrideAccess: true,
   });
+  invalidateCommentsCache(result.targetId, result.targetType);
   return { id: String(result.id) };
 }
 

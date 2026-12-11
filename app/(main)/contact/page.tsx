@@ -6,6 +6,7 @@ import { SpotlightSurfaces } from "@/components/SpotlightSurfaces";
 import { siteDefaults, type ContactMethod, type Direction } from "@/content/siteDefaults";
 import { buildContactMethods } from "@/lib/contact";
 import { resolveArray, resolveText } from "@/lib/contentFallback";
+import { getOrBuildAnonymousPage } from "@/lib/anonymousPageCache";
 import { getCurrentUser } from "@/lib/auth";
 import { findContactGlobalForViewer, findSiteSettingsForViewer } from "@/lib/visitorContentCache";
 
@@ -17,8 +18,19 @@ export const metadata: Metadata = {
   alternates: { canonical: "/contact" },
 };
 
+type Viewer = Awaited<ReturnType<typeof getCurrentUser>>;
+
 export default async function ContactPage() {
   const viewer = await getCurrentUser();
+  if (!viewer) {
+    return getOrBuildAnonymousPage("page:contact", () =>
+      renderContactPageForViewer(null),
+    );
+  }
+  return renderContactPageForViewer(viewer);
+}
+
+async function renderContactPageForViewer(viewer: Viewer) {
   const [contact, settings] = await Promise.all([
     findContactGlobalForViewer(viewer),
     findSiteSettingsForViewer(viewer),

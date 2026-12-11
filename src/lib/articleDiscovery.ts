@@ -35,6 +35,39 @@ export function matchesArticle(
   return matchesNormalizedHaystack(text, terms);
 }
 
+type IndexedRecommendationCandidate = {
+  id: string;
+  lowerTags: ReadonlySet<string>;
+  lowerText: string;
+};
+
+const relatedCandidateIndexCache = new WeakMap<
+  readonly unknown[],
+  IndexedRecommendationCandidate[]
+>();
+
+function getRelatedCandidateIndex<
+  T extends {
+    id: number | string;
+    title?: string;
+    excerpt?: string | null;
+    tags?: { tag?: string | null }[] | null;
+  },
+>(articles: readonly T[]): IndexedRecommendationCandidate[] {
+  const cached = relatedCandidateIndexCache.get(articles);
+  if (cached) return cached;
+
+  const indexed = articles.map((article) => ({
+    id: String(article.id),
+    lowerTags: new Set(
+      articleTags(article.tags).map((tag) => tag.toLowerCase()),
+    ),
+    lowerText: `${article.title ?? ""} ${article.excerpt ?? ""}`.toLowerCase(),
+  }));
+  relatedCandidateIndexCache.set(articles, indexed);
+  return indexed;
+}
+
 export function relatedArticles<
   T extends {
     id: number | string;
@@ -48,31 +81,32 @@ export function relatedArticles<
   current: { id: number | string; tags?: { tag?: string | null }[] | null },
   excludedIds: ReadonlySet<string> = new Set(),
 ): T[] {
-  const tags = new Set(
-    articleTags(current.tags).map((tag) => tag.toLowerCase()),
+  const currentId = String(current.id);
+  const targetTags = [
+    ...new Set(articleTags(current.tags).map((tag) => tag.toLowerCase())),
+  ];
+  const indexed = getRelatedCandidateIndex(articles);
+  const scored: Array<{ article: T; overlap: number; keywords: number }> = [];
+
+  for (let i = 0; i < articles.length; i++) {
+    const meta = indexed[i]!;
+    if (meta.id === currentId || excludedIds.has(meta.id)) continue;
+
+    let overlap = 0;
+    let keywords = 0;
+    for (let t = 0; t < targetTags.length; t++) {
+      const tag = targetTags[t]!;
+      if (meta.lowerTags.has(tag)) overlap += 1;
+      if (meta.lowerText.includes(tag)) keywords += 1;
+    }
+    scored.push({ article: articles[i]!, overlap, keywords });
+  }
+
+  scored.sort(
+    (left, right) =>
+      right.overlap - left.overlap ||
+      right.keywords - left.keywords ||
+      right.article.publishedDate.localeCompare(left.article.publishedDate),
   );
-  return articles
-    .filter(
-      (article) =>
-        String(article.id) !== String(current.id) &&
-        !excludedIds.has(String(article.id)),
-    )
-    .map((article) => {
-      const overlap = new Set(
-        articleTags(article.tags)
-          .map((tag) => tag.toLowerCase())
-          .filter((tag) => tags.has(tag)),
-      ).size;
-      const text = [article.title, article.excerpt].join(" ").toLowerCase();
-      const keywords = [...tags].filter((tag) => text.includes(tag)).length;
-      return { article, overlap, keywords };
-    })
-    .sort(
-      (left, right) =>
-        right.overlap - left.overlap ||
-        right.keywords - left.keywords ||
-        right.article.publishedDate.localeCompare(left.article.publishedDate),
-    )
-    .slice(0, 3)
-    .map(({ article }) => article);
+  return scored.slice(0, 3).map(({ article }) => article);
 }
