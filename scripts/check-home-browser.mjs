@@ -55,6 +55,22 @@ async function checkHome(page, touch) {
     performance.getEntriesByName(new URL(path, location.href).href).length > 0), domains);
   assert.deepEqual(new Set(visuals.slice(1)), new Set(domains));
   assert.equal(await grid.evaluate((node) => node.offsetHeight), height);
+
+  const featured = page.locator(".home-project");
+  const titles = ["Data Agent", "帧间 Frame", "执笔 Zhibi", "观市"];
+  assert.deepEqual(await featured.locator("h3").allTextContents(), titles);
+  const total = Number(await page.locator(".home-telemetry-value").last().innerText());
+  const zhibi = featured.filter({ hasText: "执笔 Zhibi" });
+  assert.equal(await zhibi.getAttribute("href"), "/projects#zhibi");
+  if (touch) await zhibi.tap();
+  else await zhibi.click();
+  await page.waitForURL(new URL("/projects#zhibi", base).href);
+  await page.locator("#zhibi h2").waitFor();
+  const projects = page.locator(".project-dossier");
+  assert.equal(await projects.count(), 16);
+  assert.equal(total, await projects.count());
+  assert.deepEqual((await projects.locator("h2").allTextContents()).slice(0, 4), titles);
+  assert.equal(await page.locator("#zhibi a[href*='github.com']").count(), 0);
   assert.deepEqual(failures, []);
 }
 

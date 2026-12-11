@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "项目",
-  description: "围绕数据工程、AI 评测与 Agent 系统的个人项目和实验。",
+  description: "数据分析、视频制作、长篇写作与 Agent 工程项目，附实现思路和公开仓库。",
   alternates: { canonical: "/projects" },
 };
 
@@ -50,10 +50,7 @@ async function renderProjectsPageForViewer(viewer: Viewer) {
       <header className="page-header tech-grid-backdrop">
         <p className="eyebrow">PROJECTS</p>
         <h1>项目与实验</h1>
-        <p>
-          在代码中实践数据工程、AI 评测与 Agent
-          系统，记录做法、取舍和仍在尝试的方向。
-        </p>
+        <p>共 {projects.length} 个项目，综合技术难度、开发投入和完成度排序。</p>
         {viewer?.role === "admin" && (
           <Link className="text-link mt-6" href="/admin/collections/projects">
             管理项目 →

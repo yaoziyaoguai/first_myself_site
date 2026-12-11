@@ -310,25 +310,35 @@ describe("configurable portfolio content", () => {
     const changed = await backfillConfigurableContent(castPayload(mockPayload));
 
     expect(changed).toBe(true);
-    expect(siteDefaults.projects.map((project) => project.slug)).toEqual([
-      "personal-site",
-      "gpt-oracle-web",
+    const slugs = siteDefaults.projects.map((project) => project.slug);
+    expect(slugs).toEqual([
+      "data-agent",
       "video-factory",
-      "my-first-agent",
-      "mindforge",
-      "vehicle-memory-benchmark",
+      "zhibi",
+      "smart-stock-helper",
+      "personal-site",
       "agent-tool-harness",
+      "mindforge",
+      "token-talk",
+      "vehicle-memory-benchmark",
+      "dev-co",
+      "my-first-agent",
+      "gpt-oracle-web",
+      "claude-hud",
+      "ai-flow-prompts",
+      "blog-studio",
+      "ste100-explain",
     ]);
     expect(mockPayload.update).toHaveBeenCalledWith({
       collection: "projects",
       id: "project-site",
-      data: { sortOrder: 1 },
+      data: { sortOrder: 5 },
       overrideAccess: true,
     });
     expect(mockPayload.update).toHaveBeenCalledWith({
       collection: "projects",
       id: "project-mindforge",
-      data: { sortOrder: 5 },
+      data: { sortOrder: 7 },
       overrideAccess: true,
     });
     expect(mockPayload.update).not.toHaveBeenCalledWith(
@@ -341,13 +351,54 @@ describe("configurable portfolio content", () => {
     );
     expect(
       mockPayload.create.mock.calls.map(([{ data }]) => data.slug),
-    ).toEqual([
-      "gpt-oracle-web",
-      "video-factory",
-      "my-first-agent",
-      "vehicle-memory-benchmark",
-      "agent-tool-harness",
-    ]);
+    ).toEqual(slugs.filter((slug) => !existingProjects.has(slug)));
+  });
+
+  it("upgrades v2 projects once, preserving edited copy, relationships and unrelated globals", async () => {
+    const existing = [
+      {
+        id: 4,
+        slug: "video-factory",
+        href: "https://github.com/yaoziyaoguai/video-factory",
+        updatedAt: "2026-09-04T04:24:43.072Z",
+        relatedArticles: [21],
+      },
+      {
+        id: 5,
+        slug: "my-first-agent",
+        href: "https://github.com/yaoziyaoguai/my-first-agent",
+        updatedAt: "2026-12-10T09:00:00.000Z",
+        title: "后台改过的标题",
+      },
+    ];
+    const mockPayload = {
+      findGlobal: vi.fn().mockResolvedValue({ contentVersion: 2 }),
+      find: vi.fn(async ({ where }: { where: { slug: { equals: string } } }) => ({
+        docs: existing.filter((row) => row.slug === where.slug.equals),
+      })),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateGlobal: vi.fn(),
+    };
+
+    await backfillConfigurableContent(castPayload(mockPayload));
+
+    expect(mockPayload.update).toHaveBeenCalledTimes(2);
+    const refreshed = mockPayload.update.mock.calls[0][0];
+    expect(refreshed).toMatchObject({ id: 4, data: { title: "帧间 Frame", sortOrder: 2 } });
+    expect(refreshed.data).not.toHaveProperty("relatedArticles");
+    expect(mockPayload.update.mock.calls[1][0]).toMatchObject({ id: 5 });
+    expect(mockPayload.update.mock.calls[1][0].data).toEqual({ sortOrder: 11 });
+    expect(mockPayload.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ slug: "zhibi", sortOrder: 3, href: null }),
+    }));
+    expect(mockPayload.findGlobal).toHaveBeenCalledOnce();
+    expect(mockPayload.updateGlobal).toHaveBeenCalledOnce();
+    expect(mockPayload.updateGlobal).toHaveBeenCalledWith({
+      slug: "site-settings",
+      data: { contentVersion: 3 },
+      overrideAccess: true,
+    });
   });
 
   it("keeps existing CMS text and arrays during the first backfill", async () => {
@@ -457,7 +508,7 @@ describe("configurable portfolio content", () => {
       ),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         const slug = String(data.slug);
-        if (slug === "gpt-oracle-web" && failSecondProjectOnce) {
+        if (slug === siteDefaults.projects[1].slug && failSecondProjectOnce) {
           failSecondProjectOnce = false;
           throw new Error("injected project write failure");
         }
@@ -472,7 +523,7 @@ describe("configurable portfolio content", () => {
     ).rejects.toThrow("injected project write failure");
 
     expect(globals["site-settings"].contentVersion).toBe(0);
-    expect([...projects.keys()]).toEqual(["personal-site"]);
+    expect([...projects.keys()]).toEqual(["data-agent"]);
 
     writes.length = 0;
     const changed = await backfillConfigurableContent(castPayload(mockPayload));
