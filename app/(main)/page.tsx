@@ -27,6 +27,8 @@ import { resolveDomainVisual } from "@/lib/viewTransitions";
 
 export const dynamic = "force-dynamic";
 
+const FEATURED_PROJECTS = 4;
+
 const domainTagLabels = {
   lineage: "OPTICS // DATA LINEAGE",
   eval: "MATRIX // BENCHMARK EVAL",
@@ -40,7 +42,7 @@ async function renderHomeForViewer(viewer: Viewer) {
   const [home, postsResult, projectsResult] = await Promise.all([
     findHomeGlobalForViewer(viewer),
     findArticleIndexForViewer(viewer),
-    findProjectsForViewer(viewer),
+    findProjectsForViewer(viewer, FEATURED_PROJECTS),
   ]);
 
   const title = resolveText(home?.title, siteDefaults.identity.name);
@@ -54,19 +56,13 @@ async function renderHomeForViewer(viewer: Viewer) {
     home?.capabilities,
     siteDefaults.home.learningAreas,
   );
-  const projects =
-    projectsResult.docs.length > 0
-      ? projectsResult.docs.map((project) => ({
-          id: String(project.id),
-          title: project.title,
-          role: project.role,
-          description: project.description,
-          period: project.period,
-          href: resolveText(project.href, "/projects"),
-          tags: project.tags ?? [],
-          highlights: project.highlights ?? [],
-        }))
-      : siteDefaults.projects;
+  const { docs: projects, totalDocs: projectCount } =
+    projectsResult.totalDocs > 0
+      ? projectsResult
+      : {
+          docs: siteDefaults.projects.slice(0, FEATURED_PROJECTS),
+          totalDocs: siteDefaults.projects.length,
+        };
   const featuredPost = postsResult.docs[0] ?? null;
   const recentPosts = postsResult.docs.slice(1, 4);
   const { collections: seriesCollections } = getArchiveDerivedViewModel(
@@ -111,7 +107,7 @@ async function renderHomeForViewer(viewer: Viewer) {
             <div className="home-telemetry-cell">
               <dt className="home-telemetry-label">Experiments</dt>
               <dd className="home-telemetry-value">
-                {String(projects.length).padStart(2, "0")}
+                {String(projectCount).padStart(2, "0")}
               </dd>
             </div>
           </dl>
@@ -293,46 +289,52 @@ async function renderHomeForViewer(viewer: Viewer) {
           </Link>
         </div>
         <div className="home-project-grid">
-          {projects.slice(0, 2).map((project) => (
-            <Link
-              prefetch={false}
-              className="group home-project spotlight-card"
-              href={project.href}
-              key={String(project.id)}
-              target={project.href.startsWith("http") ? "_blank" : undefined}
-              rel={project.href.startsWith("http") ? "noreferrer" : undefined}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <ProjectStatus period={project.period} />
-                <ArrowUpRight
-                  aria-hidden="true"
-                  className="text-muted-foreground transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-ink"
-                  size={18}
-                />
-              </div>
-              <h3 className="mt-5 font-sans text-[1.65rem] font-semibold tracking-[-0.035em] transition-colors duration-200 group-hover:text-brand-ink">
-                {project.title}
-              </h3>
-              <p className="mt-4 text-sm leading-7 text-muted-foreground">
-                {project.description}
-              </p>
-              {project.highlights[0]?.text && (
-                <p className="project-note">{project.highlights[0].text}</p>
-              )}
-              <div className="mt-auto flex flex-wrap gap-x-3 gap-y-2 pt-6">
-                {project.tags
-                  ?.slice(0, 3)
-                  .map((tag: { tag?: string | null }) => (
-                    <span
-                      className="font-mono text-[0.68rem] text-muted-foreground"
-                      key={tag.tag ?? "tag"}
-                    >
-                      #{tag.tag}
-                    </span>
-                  ))}
-              </div>
-            </Link>
-          ))}
+          {projects.map((project) => {
+            const href = resolveText(project.href, `/projects#${project.slug}`);
+            const external = href.startsWith("http");
+            return (
+              <Link
+                prefetch={false}
+                className="group home-project spotlight-card"
+                href={href}
+                key={String(project.id)}
+                target={external ? "_blank" : undefined}
+                rel={external ? "noopener noreferrer" : undefined}
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <ProjectStatus period={project.period} />
+                  <ArrowUpRight
+                    aria-hidden="true"
+                    className="text-muted-foreground transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-ink"
+                    size={18}
+                  />
+                </div>
+                <h3 className="mt-5 font-sans text-[1.65rem] font-semibold tracking-[-0.035em] transition-colors duration-200 group-hover:text-brand-ink">
+                  {project.title}
+                </h3>
+                <p className="mt-4 text-sm leading-7 text-muted-foreground">
+                  {project.description}
+                </p>
+                {project.highlights?.[0]?.text && (
+                  <p className="project-note">{project.highlights[0].text}</p>
+                )}
+                <div className="mt-auto flex flex-wrap gap-x-3 gap-y-2 pt-6">
+                  {project.tags
+                    ?.slice(0, 3)
+                    .map(({ tag }: { tag?: string | null }) =>
+                      tag && (
+                        <span
+                          className="font-mono text-[0.68rem] text-muted-foreground"
+                          key={tag}
+                        >
+                          #{tag}
+                        </span>
+                      ),
+                    )}
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </section>
 

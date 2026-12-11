@@ -2,7 +2,59 @@ import type { BasePayload } from "payload";
 import { siteDefaults } from "@/content/siteDefaults";
 import { resolveArray, resolveText } from "@/lib/contentFallback";
 
-export const CONFIGURABLE_CONTENT_VERSION = 2;
+export const CONFIGURABLE_CONTENT_VERSION = 3;
+
+// 只刷新这次核对过的线上文案。版本不同的同名项目保留后台编辑，仅调整顺序。
+const reviewedProjectRevisions = new Map([
+  ["personal-site", "2026-09-04T04:24:43.018Z"],
+  ["gpt-oracle-web", "2026-09-04T04:24:43.052Z"],
+  ["video-factory", "2026-09-04T04:24:43.072Z"],
+  ["my-first-agent", "2026-09-04T04:24:43.095Z"],
+  ["mindforge", "2026-09-04T04:24:43.123Z"],
+  ["vehicle-memory-benchmark", "2026-09-04T04:24:43.143Z"],
+  ["agent-tool-harness", "2026-09-04T04:24:43.160Z"],
+]);
+
+async function syncProjects(payload: BasePayload, currentVersion: number) {
+  for (const [index, project] of siteDefaults.projects.entries()) {
+    const { docs } = await payload.find({
+      collection: "projects",
+      where: { slug: { equals: project.slug } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    });
+    const existing = docs[0];
+    const sortOrder = index + 1;
+    const content = {
+      title: project.title,
+      role: project.role,
+      period: project.period,
+      description: project.description,
+      tags: project.tags.map(({ tag }) => ({ tag })),
+      highlights: project.highlights.map(({ text }) => ({ text })),
+    };
+
+    if (!existing) {
+      await payload.create({
+        collection: "projects",
+        data: { ...content, slug: project.slug, href: project.href, sortOrder },
+        overrideAccess: true,
+      });
+    } else if (currentVersion >= 1) {
+      const refresh =
+        currentVersion === 2 &&
+        existing.href === project.href &&
+        reviewedProjectRevisions.get(project.slug) === existing.updatedAt;
+      await payload.update({
+        collection: "projects",
+        id: existing.id,
+        data: refresh ? { ...content, sortOrder } : { sortOrder },
+        overrideAccess: true,
+      });
+    }
+  }
+}
 
 export async function backfillConfigurableContent(
   payload: BasePayload,
@@ -16,6 +68,17 @@ export async function backfillConfigurableContent(
   const currentVersion = Number(settings?.contentVersion ?? 0);
   if (currentVersion >= CONFIGURABLE_CONTENT_VERSION) {
     return false;
+  }
+
+  // 第三版只更新项目。全部写完才记录版本，重启后尊重后台的排序和内容。
+  if (currentVersion === 2) {
+    await syncProjects(payload, currentVersion);
+    await payload.updateGlobal({
+      slug: "site-settings",
+      data: { contentVersion: CONFIGURABLE_CONTENT_VERSION },
+      overrideAccess: true,
+    });
+    return true;
   }
 
   const [home, about, contact] = await Promise.all([
@@ -69,41 +132,7 @@ export async function backfillConfigurableContent(
     overrideAccess: true,
   });
 
-  for (const [index, project] of siteDefaults.projects.entries()) {
-    const existing = await payload.find({
-      collection: "projects",
-      where: { slug: { equals: project.slug } },
-      limit: 1,
-      depth: 0,
-      overrideAccess: true,
-    });
-
-    if (existing.docs.length === 0) {
-      await payload.create({
-        collection: "projects",
-        data: {
-          title: project.title,
-          slug: project.slug,
-          role: project.role,
-          period: project.period,
-          description: project.description,
-          href: project.href,
-          tags: project.tags.map((item) => ({ ...item })),
-          highlights: project.highlights.map((item) => ({ ...item })),
-          sortOrder: index + 1,
-        },
-        overrideAccess: true,
-      });
-    } else if (currentVersion >= 1) {
-      // 内容版本 2 只统一一次已知项目的初始顺序，后续后台调整不会重复覆盖。
-      await payload.update({
-        collection: "projects",
-        id: existing.docs[0].id,
-        data: { sortOrder: index + 1 },
-        overrideAccess: true,
-      });
-    }
-  }
+  await syncProjects(payload, currentVersion);
 
   await payload.updateGlobal({
     slug: "site-settings",
