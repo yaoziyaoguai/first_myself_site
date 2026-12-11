@@ -104,4 +104,18 @@ function headerEntries(headers: Record<string, string>) {
   return Object.entries(headers).map(([key, value]) => ({ key, value }));
 }
 
-export default withPayload(nextConfig);
+const payloadConfig = withPayload(nextConfig);
+
+export default {
+  ...payloadConfig,
+  async headers() {
+    // Payload 只在后台根据客户端提示决定主题。全站 Critical-CH 会让 Chrome 重发首次文档请求。
+    const rules = await payloadConfig.headers!();
+    return rules.map((rule) =>
+      rule.source === "/:path*" &&
+      rule.headers.every(({ value }) => value === "Sec-CH-Prefers-Color-Scheme")
+        ? { ...rule, source: "/admin/:path*" }
+        : rule,
+    );
+  },
+} satisfies NextConfig;
